@@ -26,7 +26,7 @@ from party_store import PartyStore
 import updater
 from overlay import OverlayServer
 from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
-                        is_selection_screen)
+                        cutout, is_selection_screen)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -329,21 +329,37 @@ class KinakoTool(tk.Tk):
     def _show_opponent_sprites(self, sprites):
         import base64
         import io
+        # 名前が分かるポケモンは、アップグレードキットの画像があればそれを使う。
+        # なければ赤背景を抜いた切り抜き画像を使う。
+        names = [self.templates.recognize(sprite)[0] for sprite in sprites]
+        display = []
+        for name, sprite in zip(names, sprites):
+            kit_image = BASE_DIR / "upgrade-kit" / "pokemon" / f"{name}.png"
+            if name and kit_image.exists():
+                try:
+                    display.append(Image.open(kit_image).convert("RGBA"))
+                    continue
+                except OSError:
+                    pass
+            display.append(cutout(sprite))
         images = []
-        for sprite in sprites:
+        for image in display:
             buf = io.BytesIO()
-            sprite.convert("RGB").save(buf, format="PNG")
+            image.save(buf, format="PNG")
             images.append("data:image/png;base64,"
                           + base64.b64encode(buf.getvalue()).decode())
         self.opponent_images = images
         # パニパニツール方式: outputフォルダにも画像を書き出す。
         # OBSに画像ソースとして置くと自動で更新される。
         try:
-            for i, sprite in enumerate(sprites, 1):
-                sprite.convert("RGB").save(OUTPUT_DIR / f"opponent_{i}.png")
-            strip = Image.new("RGB", (sprites[0].width, sprites[0].height * 6))
-            for i, sprite in enumerate(sprites):
-                strip.paste(sprite.convert("RGB"), (0, i * sprites[0].height))
+            for i, image in enumerate(display, 1):
+                image.save(OUTPUT_DIR / f"opponent_{i}.png")
+            cell_w = max(image.width for image in display)
+            cell_h = max(image.height for image in display)
+            strip = Image.new("RGBA", (cell_w, cell_h * 6))
+            for i, image in enumerate(display):
+                strip.paste(image, ((cell_w - image.width) // 2,
+                                    i * cell_h + (cell_h - image.height) // 2), image)
             strip.save(OUTPUT_DIR / "opponent_party.png")
             if self.current_image is not None:
                 w, h = self.current_image.size

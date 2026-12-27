@@ -20,7 +20,7 @@ OPPONENT_BOXES = [
 ]
 # 枠の中でアイコンがある部分
 SPRITE_BOXES = [
-    (0.825, 0.150 + i * 0.117, 0.915, 0.150 + i * 0.117 + 0.090)
+    (0.825, 0.150 + i * 0.117, 0.905, 0.150 + i * 0.117 + 0.090)
     for i in range(6)
 ]
 
@@ -109,3 +109,18 @@ def is_selection_screen(image: Image.Image) -> bool:
                 if r > 80 and r > g + 35 and r > b + 25 and g < 90:
                     hits += 1
     return hits >= 18
+
+
+def cutout(sprite: Image.Image) -> Image.Image:
+    """赤いパネル背景を透明にして、ポケモンだけを抜き出す。"""
+    rgb = sprite.convert("RGB")
+    rgba = Image.new("RGBA", rgb.size)
+    pixels = []
+    for r, g, b in rgb.getdata():
+        if 90 < r < 210 and g < 75 and b < 95 and r > g + 45:
+            pixels.append((r, g, b, 0))
+        else:
+            pixels.append((r, g, b, 255))
+    rgba.putdata(pixels)
+    bbox = rgba.getbbox()
+    return rgba.crop(bbox) if bbox else rgba

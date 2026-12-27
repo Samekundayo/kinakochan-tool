@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "outputフォルダに相手6匹と自分のパーティの画像を書き出します（OBS画像ソース用）"
+  "notes": "切り抜き表示とアップグレードキット（自前画像の差し替え）に対応"
 }
