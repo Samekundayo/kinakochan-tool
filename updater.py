@@ -24,7 +24,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
-CURRENT_VERSION = "0.8.1"
+CURRENT_VERSION = "0.8.2"
 # アップデートで置き換えてはいけないもの
 PROTECTED = {"data", "config.json", "upgrade-kit", "output"}
 
@@ -64,6 +64,16 @@ def fetch_manifest(url: str) -> dict:
 def check_for_update() -> dict | None:
     """新しいバージョンがあればマニフェストを、なければNoneを返す。"""
     url = load_config().get("update_manifest_url", "").strip()
+    # raw.githubusercontent.com はキャッシュが長く残ることがあるため移行する
+    if "raw.githubusercontent.com/Samekundayo/kinakochan-tool" in url:
+        url = "https://cdn.jsdelivr.net/gh/Samekundayo/kinakochan-tool@main/update.json"
+        try:
+            config = load_config()
+            config["update_manifest_url"] = url
+            CONFIG_PATH.write_text(
+                json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
     if not url:
         raise RuntimeError(
             "config.json に update_manifest_url が設定されていないよ。")
