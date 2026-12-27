@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw, ImageTk
 from party_store import PartyStore
 import updater
 from overlay import OverlayServer
+from recognizer import OPPONENT_BOXES, TemplateStore, crop_sprites
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -51,11 +52,8 @@ STATS_BOXES = [
     (0.035, 0.705, 0.485, 0.935),
     (0.510, 0.705, 0.955, 0.935),
 ]
-OPPONENT_BOXES = [
-    (0.760, 0.050 + i * 0.155, 0.985, 0.050 + i * 0.155 + 0.140) for i in range(6)
-]
 MODES = {
-    "相手の並び（仮配置）": OPPONENT_BOXES,
+    "相手の並び（選出画面）": OPPONENT_BOXES,
     "チーム画面・能力": ABILITY_BOXES,
     "チーム画面・ステータス": STATS_BOXES,
 }
@@ -107,6 +105,7 @@ class KinakoTool(tk.Tk):
         self.geometry("1280x760")
         self.store = PartyStore(DATA_DIR / "parties.json")
         self.overlay = OverlayServer()
+        self.templates = TemplateStore(DATA_DIR / "templates", BASE_DIR / "seed_templates.json")
         self.capture = None
         self.current_image: Image.Image | None = None
         self.photo = None
@@ -160,6 +159,10 @@ class KinakoTool(tk.Tk):
                      state="readonly", width=24).pack(side=tk.LEFT, padx=4)
         ttk.Button(mode_frame, text="6枠を切り抜いて読み取る",
                    command=self.crop_and_read).pack(side=tk.LEFT, padx=4)
+        ttk.Button(mode_frame, text="相手6匹を認識する",
+                   command=self.recognize_opponent).pack(side=tk.LEFT, padx=4)
+        ttk.Button(mode_frame, text="この6匹を覚える",
+                   command=self.learn_opponent).pack(side=tk.LEFT, padx=4)
 
         self.status = tk.StringVar(value="待機中")
         ttk.Label(left, textvariable=self.status).pack(anchor=tk.W, pady=4)
@@ -281,6 +284,39 @@ class KinakoTool(tk.Tk):
                 self.member_vars[i - 1].set(first_line)
         self.status.set(f"6枠を切り抜いて data/crops/ に保存したよ（{mode_label}）。"
                         "OCR結果は右側で直せるよ。")
+
+    def recognize_opponent(self):
+        if self.current_image is None:
+            messagebox.showinfo("きなこちゃんツール", "まず映像か静止画を用意してね。")
+            return
+        results = self.templates.recognize_team(self.current_image)
+        unknown = 0
+        for var, (name, score) in zip(self.member_vars, results):
+            if name:
+                var.set(name)
+            else:
+                unknown += 1
+        known = len(self.templates.known_names())
+        if unknown:
+            self.status.set(
+                f"{6 - unknown}匹を認識したよ。分からない{unknown}匹は右側に名前を入れて"
+                f"「この6匹を覚える」を押してね（覚えているポケモン: {known}匹）")
+        else:
+            self.status.set(f"相手6匹を全部認識したよ（覚えているポケモン: {known}匹）")
+
+    def learn_opponent(self):
+        if self.current_image is None:
+            messagebox.showinfo("きなこちゃんツール", "まず映像か静止画を用意してね。")
+            return
+        learned = 0
+        for var, sprite in zip(self.member_vars, crop_sprites(self.current_image)):
+            if var.get().strip():
+                self.templates.learn(var.get(), sprite)
+                learned += 1
+        self.status.set(
+            f"{learned}匹のアイコンを覚えたよ。"
+            f"次から同じポケモンは自動で名前が出るよ"
+            f"（覚えているポケモン: {len(self.templates.known_names())}匹）")
 
     # ---------- パーティ ----------
     def save_party(self):
