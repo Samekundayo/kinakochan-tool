@@ -1,5 +1,5 @@
 {
-  "version": "0.12.2",
+  "version": "0.13.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "起動時に空の相手ストリップ画像を用意します（OBSに先に登録できます）"
+  "notes": "相手表示を大きく、タイプ表示付きに。撮影は1対戦に1回だけになりました"
 }

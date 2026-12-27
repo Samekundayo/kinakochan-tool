@@ -124,3 +124,18 @@ def cutout(sprite: Image.Image) -> Image.Image:
     rgba.putdata(pixels)
     bbox = rgba.getbbox()
     return rgba.crop(bbox) if bbox else rgba
+
+
+# 枠の右側にあるタイプ表示の部分
+TYPE_BOXES = [
+    (0.908, 0.148 + i * 0.117, 0.964, 0.148 + i * 0.117 + 0.052)
+    for i in range(6)
+]
+
+
+def crop_type_badges(image: Image.Image) -> list[Image.Image]:
+    w, h = image.size
+    return [
+        image.crop((int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)))
+        for x1, y1, x2, y2 in TYPE_BOXES
+    ]

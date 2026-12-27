@@ -28,7 +28,7 @@ from capture_devices import device_choices, parse_index
 from obs_client import ObsClient, ObsError
 from overlay import OverlayServer
 from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
-                        cutout, is_selection_screen)
+                        crop_type_badges, cutout, is_selection_screen)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -480,11 +480,11 @@ class KinakoTool(tk.Tk):
                     if self._scene_state != "selection":
                         self._scene_state = "selection"
                         self._switch_scene(self.scene_selection.get())
-                    sprites = crop_sprites(self.current_image)
-                    digest = hash(tuple(s.resize((16, 16)).tobytes() for s in sprites))
-                    if digest != self._last_selection_hash:
-                        self._last_selection_hash = digest
-                        self._show_opponent_sprites(sprites)
+                    # 1回の対戦で1度だけ撮る（エフェクトでカクカク動かないように）
+                    if not getattr(self, "_captured_this_battle", False):
+                        self._captured_this_battle = True
+                        self._show_opponent_sprites(
+                            crop_sprites(self.current_image))
                 elif self._scene_state == "selection":
                     # 選出画面が消えて少し経ったら対戦開始とみなす
                     import time
@@ -493,6 +493,7 @@ class KinakoTool(tk.Tk):
                         self._selection_gone_since = now
                     elif now - self._selection_gone_since > 3:
                         self._scene_state = "battle"
+                        self._captured_this_battle = False
                         self._switch_scene(self.scene_battle.get())
         except Exception:
             pass
@@ -554,11 +555,23 @@ class KinakoTool(tk.Tk):
             # OBS画像ソース用の固定サイズ右端ストリップ
             panel = Image.new("RGB", (150, 1080), (145, 16, 40))
             draw = ImageDraw.Draw(panel)
+            badges = (crop_type_badges(self.current_image)
+                      if self.current_image is not None else [None] * 6)
             for i, image in enumerate(display):
                 icon = image.copy()
-                icon.thumbnail((132, 140))
+                # 枠いっぱいに大きく表示する
+                scale = min(146 / icon.width, 158 / icon.height)
+                icon = icon.resize(
+                    (max(1, int(icon.width * scale)),
+                     max(1, int(icon.height * scale))), Image.LANCZOS)
                 panel.paste(icon, ((150 - icon.width) // 2,
                                    i * 180 + (180 - icon.height) // 2), icon)
+                # タイプ表示を右下に添える
+                if badges[i] is not None:
+                    badge = badges[i].convert("RGBA")
+                    badge.thumbnail((86, 40))
+                    panel.paste(badge, (150 - badge.width - 4,
+                                        i * 180 + 180 - badge.height - 4), badge)
                 draw.line([(0, (i + 1) * 180), (150, (i + 1) * 180)],
                           fill=(255, 180, 190), width=2)
             panel.save(OUTPUT_DIR / "opponent_strip.png")
