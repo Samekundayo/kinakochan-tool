@@ -539,6 +539,17 @@ class KinakoTool(tk.Tk):
                 strip.paste(image, ((cell_w - image.width) // 2,
                                     i * cell_h + (cell_h - image.height) // 2), image)
             strip.save(OUTPUT_DIR / "opponent_party.png")
+            # OBS画像ソース用の固定サイズ右端ストリップ
+            panel = Image.new("RGB", (150, 1080), (145, 16, 40))
+            draw = ImageDraw.Draw(panel)
+            for i, image in enumerate(display):
+                icon = image.copy()
+                icon.thumbnail((132, 140))
+                panel.paste(icon, ((150 - icon.width) // 2,
+                                   i * 180 + (180 - icon.height) // 2), icon)
+                draw.line([(0, (i + 1) * 180), (150, (i + 1) * 180)],
+                          fill=(255, 180, 190), width=2)
+            panel.save(OUTPUT_DIR / "opponent_strip.png")
             if self.current_image is not None:
                 w, h = self.current_image.size
                 own = self.current_image.crop(

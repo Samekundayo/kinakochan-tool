@@ -1,5 +1,5 @@
 {
-  "version": "0.12.0",
+  "version": "0.12.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "OBS表示を右端ストリップ型にしました（相手6匹が縦に並びます）"
+  "notes": "OBS画像ソース用の右端ストリップ画像をoutputに出力します"
 }
