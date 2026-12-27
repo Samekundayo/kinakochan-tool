@@ -24,9 +24,9 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
-CURRENT_VERSION = "0.8.0"
+CURRENT_VERSION = "0.8.1"
 # アップデートで置き換えてはいけないもの
-PROTECTED = {"data", "config.json"}
+PROTECTED = {"data", "config.json", "upgrade-kit", "output"}
 
 
 def load_config() -> dict:
@@ -51,7 +51,13 @@ def is_newer(remote: str, current: str = CURRENT_VERSION) -> bool:
 
 
 def fetch_manifest(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=15) as response:
+    # GitHub側のキャッシュで古い情報が返らないよう、毎回違うURLで読む
+    import time
+    separator = "&" if "?" in url else "?"
+    fresh_url = f"{url}{separator}t={int(time.time())}"
+    request = urllib.request.Request(
+        fresh_url, headers={"Cache-Control": "no-cache"})
+    with urllib.request.urlopen(request, timeout=15) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
