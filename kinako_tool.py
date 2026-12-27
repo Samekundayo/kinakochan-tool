@@ -390,7 +390,7 @@ class KinakoTool(tk.Tk):
             f"（ソース候補: {', '.join(inputs)}）")
         import threading
         threading.Thread(target=self._obs_capture_loop, daemon=True).start()
-        self.after(200, self._apply_obs_image)
+        self.after(80, self._apply_obs_image)
 
     def _obs_capture_loop(self):
         import io as _io
@@ -402,7 +402,7 @@ class KinakoTool(tk.Tk):
             except Exception:
                 break
             import time
-            time.sleep(0.5)
+            time.sleep(0.12)
 
     def _apply_obs_image(self):
         if not self._obs_running:
@@ -411,7 +411,7 @@ class KinakoTool(tk.Tk):
             self.current_image = self._obs_pending_image
             self._obs_pending_image = None
             self._draw_preview()
-        self.after(200, self._apply_obs_image)
+        self.after(80, self._apply_obs_image)
 
     def stop_obs_capture(self):
         self._obs_running = False

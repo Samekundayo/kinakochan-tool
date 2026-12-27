@@ -100,12 +100,13 @@ class ObsClient:
 
     def get_source_screenshot(self, source_name: str,
                               width: int = 1920, height: int = 1080) -> bytes:
-        """映像ソースのスクリーンショットをPNGバイト列で返す。"""
+        """映像ソースのスクリーンショットをJPEGバイト列で返す（高速化のため）。"""
         data = self.request("GetSourceScreenshot", {
             "sourceName": source_name,
-            "imageFormat": "png",
+            "imageFormat": "jpg",
             "imageWidth": width,
             "imageHeight": height,
+            "imageCompressionQuality": 80,
         })
         image_data = data.get("imageData", "")
         if "," in image_data:

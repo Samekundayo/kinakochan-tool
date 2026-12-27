@@ -1,5 +1,5 @@
 {
-  "version": "0.10.1",
+  "version": "0.11.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "OBSパスワードを覚えるようになりました"
+  "notes": "OBS映像取得を高速化しました（紙芝居感を軽減）"
 }
