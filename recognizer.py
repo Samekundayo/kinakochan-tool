@@ -111,7 +111,22 @@ def is_selection_screen(image: Image.Image) -> bool:
     return hits >= 18
 
 
-def cutout(sprite: Image.Image) -> Image.Image:
+# 表示用: 毎回同じ位置の正方形で切り取る（大きさと位置がそろう）
+SQUARE_BOXES = [
+    (0.838, 0.143 + i * 0.117, 0.900, 0.143 + i * 0.117 + 0.105)
+    for i in range(6)
+]
+
+
+def crop_squares(image: Image.Image) -> list[Image.Image]:
+    w, h = image.size
+    return [
+        image.crop((int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)))
+        for x1, y1, x2, y2 in SQUARE_BOXES
+    ]
+
+
+def cutout(sprite: Image.Image, trim: bool = True) -> Image.Image:
     """赤いパネル背景を透明にして、ポケモンだけを抜き出す。"""
     rgb = sprite.convert("RGB")
     rgba = Image.new("RGBA", rgb.size)
@@ -122,6 +137,8 @@ def cutout(sprite: Image.Image) -> Image.Image:
         else:
             pixels.append((r, g, b, 255))
     rgba.putdata(pixels)
+    if not trim:
+        return rgba
     bbox = rgba.getbbox()
     return rgba.crop(bbox) if bbox else rgba
 

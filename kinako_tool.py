@@ -28,7 +28,7 @@ from capture_devices import device_choices, parse_index
 from obs_client import ObsClient, ObsError
 from overlay import OverlayServer
 from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
-                        crop_type_badges, cutout, is_selection_screen)
+                        crop_squares, crop_type_badges, cutout, is_selection_screen)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -523,8 +523,10 @@ class KinakoTool(tk.Tk):
         # 名前が分かるポケモンは、アップグレードキットの画像があればそれを使う。
         # なければ赤背景を抜いた切り抜き画像を使う。
         names = [self.templates.recognize(sprite)[0] for sprite in sprites]
+        squares = (crop_squares(self.current_image)
+                   if self.current_image is not None else sprites)
         display = []
-        for name, sprite in zip(names, sprites):
+        for name, sprite in zip(names, squares):
             kit_image = BASE_DIR / "upgrade-kit" / "pokemon" / f"{name}.png"
             if name and kit_image.exists():
                 try:
@@ -532,7 +534,7 @@ class KinakoTool(tk.Tk):
                     continue
                 except OSError:
                     pass
-            display.append(cutout(sprite))
+            display.append(cutout(sprite, trim=False))
         images = []
         for image in display:
             buf = io.BytesIO()
@@ -557,16 +559,10 @@ class KinakoTool(tk.Tk):
             draw = ImageDraw.Draw(panel)
             badges = (crop_type_badges(self.current_image)
                       if self.current_image is not None else [[]] * 6)
-            # 全員同じ倍率で拡大する（ゲーム画面での大きさの比率を保つ）
-            source_w = self.current_image.width if self.current_image else 1920
-            uniform_scale = 150 / (0.080 * source_w)
             for i, image in enumerate(display):
-                icon = image.copy()
-                icon = icon.resize(
-                    (max(1, int(icon.width * uniform_scale)),
-                     max(1, int(icon.height * uniform_scale))), Image.LANCZOS)
-                panel.paste(icon, ((150 - icon.width) // 2,
-                                   i * 180 + (180 - icon.height) // 2), icon)
+                # 固定の正方形切り抜きを、全員同じ大きさで置く
+                icon = image.copy().resize((150, 150), Image.LANCZOS)
+                panel.paste(icon, (0, i * 180 + 6), icon)
                 # タイプアイコンを同じ大きさで右下に並べる
                 for j, badge_image in enumerate(reversed(badges[i])):
                     badge = badge_image.convert("RGBA").resize(
