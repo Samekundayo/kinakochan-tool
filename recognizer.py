@@ -93,3 +93,19 @@ class TemplateStore:
 
     def recognize_team(self, image: Image.Image) -> list[tuple[str, float]]:
         return [self.recognize(sprite) for sprite in crop_sprites(image)]
+
+
+def is_selection_screen(image: Image.Image) -> bool:
+    """右側の赤い相手パネル6枚が見えているかで選出画面を判定する。"""
+    w, h = image.size
+    rgb = image.convert("RGB")
+    hits = 0
+    for x1, y1, x2, y2 in OPPONENT_BOXES:
+        # パネル左端寄り（アイコンやタイプ表示にかからない場所）を数点見る
+        for fx in (0.03, 0.08):
+            for fy in (0.25, 0.75):
+                r, g, b = rgb.getpixel((int((x1 + (x2 - x1) * fx) * w),
+                                        int((y1 + (y2 - y1) * fy) * h)))
+                if r > 80 and r > g + 35 and r > b + 25 and g < 90:
+                    hits += 1
+    return hits >= 18

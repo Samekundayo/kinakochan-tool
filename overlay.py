@@ -26,6 +26,8 @@ OVERLAY_HTML = """<!DOCTYPE html>
   .slot { background:rgba(255,255,255,0.15); border:3px solid transparent;
           border-radius:12px; padding:14px; margin-bottom:12px;
           font-size:30px; min-height:44px; }
+  .slot img { height:92px; display:block; margin:0 auto; }
+  .slot .name { text-align:center; font-size:26px; }
   .slot.active { border-color:#ffdd00; background:rgba(255,221,0,0.35); }
   .slot.fainted { opacity:0.45; }
   #damage { position:absolute; left:0; bottom:0; width:1920px; height:180px;
@@ -48,7 +50,16 @@ async function refresh() {
       div.className = 'slot'
         + (state.active === i + 1 ? ' active' : '')
         + ((state.fainted || []).includes(i + 1) ? ' fainted' : '');
-      div.textContent = name || '？？？';
+      const img = (state.opponent_images || [])[i];
+      if (img) {
+        const el = document.createElement('img');
+        el.src = img;
+        div.appendChild(el);
+      }
+      const label = document.createElement('div');
+      label.className = 'name';
+      label.textContent = name || '';
+      div.appendChild(label);
       slots.appendChild(div);
     });
     document.getElementById('damage').textContent = state.damage_text || '';
@@ -65,7 +76,7 @@ setInterval(refresh, 500);
 class OverlayServer:
     def __init__(self, port: int = 8765):
         self.port = port
-        self.state = {"opponent": [""] * 6, "active": 0,
+        self.state = {"opponent": [""] * 6, "opponent_images": [""] * 6, "active": 0,
                       "fainted": [], "damage_text": ""}
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None

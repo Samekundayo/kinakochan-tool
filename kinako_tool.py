@@ -25,7 +25,8 @@ from PIL import Image, ImageDraw, ImageTk
 from party_store import PartyStore
 import updater
 from overlay import OverlayServer
-from recognizer import OPPONENT_BOXES, TemplateStore, crop_sprites
+from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
+                        is_selection_screen)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -106,11 +107,14 @@ class KinakoTool(tk.Tk):
         self.store = PartyStore(DATA_DIR / "parties.json")
         self.overlay = OverlayServer()
         self.templates = TemplateStore(DATA_DIR / "templates", BASE_DIR / "seed_templates.json")
+        self.opponent_images = [""] * 6
+        self._last_selection_hash = None
         self.capture = None
         self.current_image: Image.Image | None = None
         self.photo = None
         self._build_ui()
         self.refresh_party_list()
+        self.after(1000, self._watch_selection_screen)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
 
     # ---------- UI ----------
@@ -163,6 +167,9 @@ class KinakoTool(tk.Tk):
                    command=self.recognize_opponent).pack(side=tk.LEFT, padx=4)
         ttk.Button(mode_frame, text="この6匹を覚える",
                    command=self.learn_opponent).pack(side=tk.LEFT, padx=4)
+        self.auto_watch = tk.BooleanVar(value=True)
+        ttk.Checkbutton(mode_frame, text="選出画面を自動で見張る",
+                        variable=self.auto_watch).pack(side=tk.LEFT, padx=8)
 
         self.status = tk.StringVar(value="待機中")
         ttk.Label(left, textvariable=self.status).pack(anchor=tk.W, pady=4)
@@ -304,6 +311,37 @@ class KinakoTool(tk.Tk):
         else:
             self.status.set(f"相手6匹を全部認識したよ（覚えているポケモン: {known}匹）")
 
+    def _watch_selection_screen(self):
+        """選出画面になったら相手6匹を切り取ってOBS表示へ送る。"""
+        try:
+            if (self.auto_watch.get() and self.current_image is not None
+                    and is_selection_screen(self.current_image)):
+                sprites = crop_sprites(self.current_image)
+                digest = hash(tuple(s.resize((16, 16)).tobytes() for s in sprites))
+                if digest != self._last_selection_hash:
+                    self._last_selection_hash = digest
+                    self._show_opponent_sprites(sprites)
+        except Exception:
+            pass
+        self.after(700, self._watch_selection_screen)
+
+    def _show_opponent_sprites(self, sprites):
+        import base64
+        import io
+        images = []
+        for sprite in sprites:
+            buf = io.BytesIO()
+            sprite.convert("RGB").save(buf, format="PNG")
+            images.append("data:image/png;base64,"
+                          + base64.b64encode(buf.getvalue()).decode())
+        self.opponent_images = images
+        # 覚えているポケモンは名前も添える
+        for var, sprite in zip(self.member_vars, sprites):
+            name, _score = self.templates.recognize(sprite)
+            if name:
+                var.set(name)
+        self.status.set("選出画面を見つけたよ。相手6匹を切り取ってOBS表示に送ったよ。")
+
     def learn_opponent(self):
         if self.current_image is None:
             messagebox.showinfo("きなこちゃんツール", "まず映像か静止画を用意してね。")
@@ -378,6 +416,7 @@ class KinakoTool(tk.Tk):
     def _sync_overlay(self):
         self.overlay.update_state(
             opponent=[v.get().strip() for v in self.member_vars],
+            opponent_images=self.opponent_images,
             active=self.active_slot.get(),
         )
         self.after(500, self._sync_overlay)

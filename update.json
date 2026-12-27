@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "選出画面の相手6匹をアイコンで認識できるようになりました"
+  "notes": "選出画面になったら相手6匹を自動で切り取って右側に表示します"
 }
