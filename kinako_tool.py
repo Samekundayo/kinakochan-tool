@@ -38,6 +38,18 @@ CROP_DIR = DATA_DIR / "crops"
 for d in (CAPTURE_DIR, CROP_DIR, OUTPUT_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
+# OBS画像ソースに最初から登録できるよう、空のストリップを用意しておく
+_strip_path = OUTPUT_DIR / "opponent_strip.png"
+if not _strip_path.exists():
+    _panel = Image.new("RGB", (150, 1080), (145, 16, 40))
+    _draw = ImageDraw.Draw(_panel)
+    for _i in range(6):
+        _draw.line([(0, (_i + 1) * 180), (150, (_i + 1) * 180)],
+                   fill=(255, 180, 190), width=2)
+        _draw.ellipse([45, _i * 180 + 55, 105, _i * 180 + 115],
+                      outline=(255, 255, 255), width=3)
+    _panel.save(_strip_path)
+
 # 画面モードごとの6枠（画面全体に対する相対座標 x1,y1,x2,y2）
 # チーム画面は実画面のスクリーンショットから概算。相手並びは仮配置で要調整。
 ABILITY_BOXES = [
