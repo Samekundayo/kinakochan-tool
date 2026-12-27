@@ -24,7 +24,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
-CURRENT_VERSION = "0.11.0"
+CURRENT_VERSION = "0.11.1"
 # アップデートで置き換えてはいけないもの
 PROTECTED = {"data", "config.json", "upgrade-kit", "output"}
 
@@ -50,15 +50,36 @@ def is_newer(remote: str, current: str = CURRENT_VERSION) -> bool:
     return parse_version(remote) > parse_version(current)
 
 
+MANIFEST_URLS = [
+    "https://api.github.com/repos/Samekundayo/kinakochan-tool/contents/update.json",
+    "https://raw.githubusercontent.com/Samekundayo/kinakochan-tool/main/update.json",
+    "https://cdn.jsdelivr.net/gh/Samekundayo/kinakochan-tool@main/update.json",
+]
+
+
 def fetch_manifest(url: str) -> dict:
-    # GitHub側のキャッシュで古い情報が返らないよう、毎回違うURLで読む
+    # キャッシュで古い情報が返る場所があるため、複数箇所を読んで
+    # 一番新しいバージョンのものを採用する
     import time
-    separator = "&" if "?" in url else "?"
-    fresh_url = f"{url}{separator}t={int(time.time())}"
-    request = urllib.request.Request(
-        fresh_url, headers={"Cache-Control": "no-cache"})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.loads(response.read().decode("utf-8"))
+    candidates = []
+    urls = list(dict.fromkeys([url] + MANIFEST_URLS)) if url else MANIFEST_URLS
+    for candidate_url in urls:
+        separator = "&" if "?" in candidate_url else "?"
+        fresh_url = f"{candidate_url}{separator}t={int(time.time())}"
+        headers = {"Cache-Control": "no-cache"}
+        if "api.github.com" in candidate_url:
+            headers["Accept"] = "application/vnd.github.raw"
+        request = urllib.request.Request(fresh_url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                manifest = json.loads(response.read().decode("utf-8"))
+            if manifest.get("version"):
+                candidates.append(manifest)
+        except Exception:
+            continue
+    if not candidates:
+        raise RuntimeError("アップデート情報を取得できなかったよ")
+    return max(candidates, key=lambda m: parse_version(m.get("version", "0")))
 
 
 def check_for_update() -> dict | None:

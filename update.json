@@ -1,5 +1,5 @@
 {
-  "version": "0.11.0",
+  "version": "0.11.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "OBS映像取得を高速化しました（紙芝居感を軽減）"
+  "notes": "アップデート確認を複数箇所から読むようにして、古い情報に引っかからないようにしました"
 }
