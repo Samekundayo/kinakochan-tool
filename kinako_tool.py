@@ -235,6 +235,8 @@ class KinakoTool(tk.Tk):
         self.auto_watch = tk.BooleanVar(value=True)
         ttk.Checkbutton(mode_frame, text="選出画面を自動で見張る",
                         variable=self.auto_watch).pack(side=tk.LEFT, padx=8)
+        ttk.Button(mode_frame, text="次の対戦用にリセット",
+                   command=self._reset_capture_lock).pack(side=tk.LEFT, padx=4)
 
         self.status = tk.StringVar(value="待機中")
         ttk.Label(left, textvariable=self.status).pack(anchor=tk.W, pady=4)
@@ -471,6 +473,11 @@ class KinakoTool(tk.Tk):
         else:
             self.status.set(f"相手6匹を全部認識したよ（覚えているポケモン: {known}匹）")
 
+    def _reset_capture_lock(self):
+        self._captured_this_battle = False
+        self._scene_state = "idle"
+        self.status.set("次の対戦の選出画面で相手6匹を撮り直すよ")
+
     def _watch_selection_screen(self):
         """対戦開始前の選出画面でのみ、相手6匹を1回だけ撮る。
 
@@ -497,9 +504,11 @@ class KinakoTool(tk.Tk):
                     if self._scene_state == "selection" and gone > 3:
                         self._scene_state = "battle"
                         self._switch_scene(self.scene_battle.get())
-                    # 対戦中は絶対に撮り直さない。選出画面でない状態が
-                    # 45秒続いたら対戦終了とみなし、次戦用に解除する。
-                    if gone > 45:
+                    # 対戦中は絶対に撮り直さない。時間では解除しない
+                    # （2ターン目で解除されてしまうため）。解除は
+                    # 「次の対戦用にリセット」ボタンか、選出画面でない
+                    # 状態が10分続いたときだけ。
+                    if gone > 600:
                         self._captured_this_battle = False
                         if self._scene_state == "battle":
                             self._scene_state = "idle"

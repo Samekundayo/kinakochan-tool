@@ -1,5 +1,5 @@
 {
-  "version": "0.14.1",
+  "version": "0.14.2",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "相手表示の更新は対戦開始前の選出画面のみ。対戦中の交代画面では更新しません"
+  "notes": "対戦中のロックを時間で解除しないようにし、リセットボタンを追加しました"
 }
