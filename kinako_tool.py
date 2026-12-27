@@ -115,6 +115,8 @@ class KinakoTool(tk.Tk):
         self.obs_client = None
         self._obs_running = False
         self._obs_pending_image = None
+        self._scene_state = "unknown"
+        self._selection_gone_since = None
         self.capture = None
         self.current_image: Image.Image | None = None
         self.photo = None
@@ -186,6 +188,23 @@ class KinakoTool(tk.Tk):
             self.obs_port.set(str(saved["obs_port"]))
         if saved.get("obs_source"):
             self.obs_source.set(saved["obs_source"])
+
+        scene_frame = ttk.Frame(left)
+        scene_frame.pack(fill=tk.X, pady=2)
+        ttk.Label(scene_frame, text="選出シーン").pack(side=tk.LEFT)
+        self.scene_selection = tk.StringVar()
+        ttk.Entry(scene_frame, textvariable=self.scene_selection,
+                  width=18).pack(side=tk.LEFT, padx=4)
+        ttk.Label(scene_frame, text="対戦シーン").pack(side=tk.LEFT)
+        self.scene_battle = tk.StringVar()
+        ttk.Entry(scene_frame, textvariable=self.scene_battle,
+                  width=18).pack(side=tk.LEFT, padx=4)
+        self.auto_scene = tk.BooleanVar(value=False)
+        ttk.Checkbutton(scene_frame, text="シーンを自動で切り替える",
+                        variable=self.auto_scene).pack(side=tk.LEFT, padx=8)
+        saved = self._load_settings()
+        self.scene_selection.set(saved.get("scene_selection", ""))
+        self.scene_battle.set(saved.get("scene_battle", ""))
 
         mode_frame = ttk.Frame(left)
         mode_frame.pack(fill=tk.X, pady=2)
@@ -440,16 +459,47 @@ class KinakoTool(tk.Tk):
     def _watch_selection_screen(self):
         """選出画面になったら相手6匹を切り取ってOBS表示へ送る。"""
         try:
-            if (self.auto_watch.get() and self.current_image is not None
-                    and is_selection_screen(self.current_image)):
-                sprites = crop_sprites(self.current_image)
-                digest = hash(tuple(s.resize((16, 16)).tobytes() for s in sprites))
-                if digest != self._last_selection_hash:
-                    self._last_selection_hash = digest
-                    self._show_opponent_sprites(sprites)
+            if self.auto_watch.get() and self.current_image is not None:
+                if is_selection_screen(self.current_image):
+                    self._selection_gone_since = None
+                    if self._scene_state != "selection":
+                        self._scene_state = "selection"
+                        self._switch_scene(self.scene_selection.get())
+                    sprites = crop_sprites(self.current_image)
+                    digest = hash(tuple(s.resize((16, 16)).tobytes() for s in sprites))
+                    if digest != self._last_selection_hash:
+                        self._last_selection_hash = digest
+                        self._show_opponent_sprites(sprites)
+                elif self._scene_state == "selection":
+                    # 選出画面が消えて少し経ったら対戦開始とみなす
+                    import time
+                    now = time.time()
+                    if self._selection_gone_since is None:
+                        self._selection_gone_since = now
+                    elif now - self._selection_gone_since > 3:
+                        self._scene_state = "battle"
+                        self._switch_scene(self.scene_battle.get())
         except Exception:
             pass
         self.after(700, self._watch_selection_screen)
+
+    def _switch_scene(self, scene_name):
+        scene_name = scene_name.strip()
+        if not scene_name or not self.auto_scene.get():
+            return
+        self._save_settings(
+            scene_selection=self.scene_selection.get(),
+            scene_battle=self.scene_battle.get(),
+        )
+        try:
+            client = ObsClient(port=int(self.obs_port.get()),
+                               password=self.obs_password.get())
+            client.connect()
+            client.set_current_scene(scene_name)
+            client.close()
+            self.status.set(f"OBSシーンを「{scene_name}」に切り替えたよ")
+        except Exception as error:
+            self.status.set(f"シーン切り替えに失敗したよ: {error}")
 
     def _show_opponent_sprites(self, sprites):
         import base64
