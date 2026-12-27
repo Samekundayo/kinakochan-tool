@@ -14,7 +14,8 @@ def list_device_names() -> list[str]:
         return []
     command = (
         "Get-PnpDevice -PresentOnly | "
-        "Where-Object { $_.PNPClass -in @('Camera','Image') } | "
+        "Where-Object { $_.PNPClass -in @('Camera','Image','MEDIA') -or "
+        "$_.FriendlyName -match 'capture|video|camera|hdmi|usb3|uvc' } | "
         "Select-Object -ExpandProperty FriendlyName"
     )
     try:
@@ -31,9 +32,11 @@ def list_device_names() -> list[str]:
 def device_choices() -> list[str]:
     """コンボボックス用の表示文字列一覧。先頭の数字がカメラ番号。"""
     names = list_device_names()
-    if names:
-        return [f"{i}: {name}" for i, name in enumerate(names)]
-    return [f"{i}: カメラ{i}" for i in range(10)]
+    choices = [f"{i}: {name}" for i, name in enumerate(names)]
+    # 名前で見つからなくても番号で選べるよう、残りの番号も出す
+    for i in range(len(names), 10):
+        choices.append(f"{i}: カメラ{i}（番号で指定）")
+    return choices
 
 
 def parse_index(choice: str) -> int:
