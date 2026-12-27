@@ -188,6 +188,8 @@ class KinakoTool(tk.Tk):
             self.obs_port.set(str(saved["obs_port"]))
         if saved.get("obs_source"):
             self.obs_source.set(saved["obs_source"])
+        if saved.get("obs_password"):
+            self.obs_password.set(saved["obs_password"])
 
         scene_frame = ttk.Frame(left)
         scene_frame.pack(fill=tk.X, pady=2)
@@ -361,6 +363,7 @@ class KinakoTool(tk.Tk):
         self._save_settings(
             obs_port=self.obs_port.get(),
             obs_source=self.obs_source.get(),
+            obs_password=self.obs_password.get(),
         )
         try:
             port = int(self.obs_port.get())

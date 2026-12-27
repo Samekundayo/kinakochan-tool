@@ -1,5 +1,5 @@
 {
-  "version": "0.10.0",
+  "version": "0.10.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "選出画面と対戦開始でOBSシーンを自動切り替えできます"
+  "notes": "OBSパスワードを覚えるようになりました"
 }
