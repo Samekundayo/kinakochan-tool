@@ -1,0 +1,382 @@
+"""きなこちゃんツール 試作版 v0.1
+
+ポケモンチャンピオンズ配信補助ツールの試作版。
+- キャプチャーボード映像の取り込みとプレビュー
+- 静止画の読み込み（機材なしでのテスト用）
+- 画面モードごとの6枠表示と切り抜き保存
+- パーティの保存・削除（無制限）
+- OCRが使える環境では文字読み取りを試みる（任意）
+"""
+from __future__ import annotations
+
+import sys
+import tkinter as tk
+from datetime import datetime
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+try:
+    import cv2
+except ImportError:  # OpenCVがなくても静止画モードは動く
+    cv2 = None
+
+from PIL import Image, ImageDraw, ImageTk
+
+from party_store import PartyStore
+import updater
+from overlay import OverlayServer
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+CAPTURE_DIR = DATA_DIR / "captures"
+CROP_DIR = DATA_DIR / "crops"
+for d in (CAPTURE_DIR, CROP_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+# 画面モードごとの6枠（画面全体に対する相対座標 x1,y1,x2,y2）
+# チーム画面は実画面のスクリーンショットから概算。相手並びは仮配置で要調整。
+ABILITY_BOXES = [
+    (0.060, 0.195, 0.485, 0.385),
+    (0.515, 0.195, 0.940, 0.385),
+    (0.060, 0.415, 0.485, 0.600),
+    (0.515, 0.415, 0.940, 0.600),
+    (0.060, 0.625, 0.485, 0.820),
+    (0.515, 0.625, 0.940, 0.820),
+]
+STATS_BOXES = [
+    (0.035, 0.205, 0.485, 0.455),
+    (0.510, 0.205, 0.955, 0.455),
+    (0.035, 0.465, 0.485, 0.695),
+    (0.510, 0.465, 0.955, 0.695),
+    (0.035, 0.705, 0.485, 0.935),
+    (0.510, 0.705, 0.955, 0.935),
+]
+OPPONENT_BOXES = [
+    (0.760, 0.050 + i * 0.155, 0.985, 0.050 + i * 0.155 + 0.140) for i in range(6)
+]
+MODES = {
+    "相手の並び（仮配置）": OPPONENT_BOXES,
+    "チーム画面・能力": ABILITY_BOXES,
+    "チーム画面・ステータス": STATS_BOXES,
+}
+
+PREVIEW_W, PREVIEW_H = 960, 540
+
+
+def try_ocr(image: Image.Image) -> str:
+    """pytesseractとTesseract本体がある場合だけOCRを試みる。"""
+    try:
+        import pytesseract
+    except ImportError:
+        return ""
+    try:
+        return pytesseract.image_to_string(image, lang="jpn").strip()
+    except Exception:
+        return ""
+
+
+class KinakoTool(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title(f"きなこちゃんツール 試作版 v{updater.CURRENT_VERSION}")
+        # タスクバーとウィンドウのアイコンをきなこちゃんにする
+        # GitHub経由の更新ではアイコンをテキスト(base64)で配るため、なければ復元する
+        icon_path = BASE_DIR / "assets" / "kinako.ico"
+        if not icon_path.exists():
+            b64_path = BASE_DIR / "assets" / "kinako.ico.b64"
+            if b64_path.exists():
+                try:
+                    import base64
+                    icon_path.parent.mkdir(parents=True, exist_ok=True)
+                    icon_path.write_bytes(
+                        base64.b64decode(b64_path.read_text(encoding="ascii")))
+                except Exception:
+                    pass
+        if icon_path.exists():
+            try:
+                self.iconbitmap(default=str(icon_path))
+            except tk.TclError:
+                pass
+        if sys.platform.startswith("win"):
+            try:
+                import ctypes
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                    "kinako.tool")
+            except Exception:
+                pass
+        self.geometry("1280x760")
+        self.store = PartyStore(DATA_DIR / "parties.json")
+        self.overlay = OverlayServer()
+        self.capture = None
+        self.current_image: Image.Image | None = None
+        self.photo = None
+        self._build_ui()
+        self.refresh_party_list()
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    # ---------- UI ----------
+    def _build_ui(self):
+        left = ttk.Frame(self)
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=8, pady=8)
+        right = ttk.Frame(self, width=300)
+        right.pack(side=tk.RIGHT, fill=tk.Y, padx=8, pady=8)
+
+        self.canvas = tk.Canvas(left, width=PREVIEW_W, height=PREVIEW_H, bg="#222222")
+        self.canvas.pack()
+        self.canvas.create_text(
+            PREVIEW_W // 2, PREVIEW_H // 2,
+            text="キャプチャーボードを開始するか、静止画を読み込んでね",
+            fill="#ffffff", font=("", 16),
+        )
+
+        controls = ttk.Frame(left)
+        controls.pack(fill=tk.X, pady=6)
+        ttk.Label(controls, text="カメラ番号").pack(side=tk.LEFT)
+        self.camera_index = tk.IntVar(value=0)
+        ttk.Spinbox(controls, from_=0, to=9, width=4,
+                    textvariable=self.camera_index).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="キャプチャ開始",
+                   command=self.start_capture).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="停止",
+                   command=self.stop_capture).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="静止画を読み込む",
+                   command=self.load_image).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="スナップショット保存",
+                   command=self.save_snapshot).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="アップデート確認",
+                   command=self.check_update).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="OBS出力を開始",
+                   command=self.start_overlay).pack(side=tk.LEFT, padx=4)
+        ttk.Label(controls, text="ハイライト").pack(side=tk.LEFT, padx=(8, 0))
+        self.active_slot = tk.IntVar(value=0)
+        ttk.Spinbox(controls, from_=0, to=6, width=4,
+                    textvariable=self.active_slot).pack(side=tk.LEFT, padx=4)
+
+        mode_frame = ttk.Frame(left)
+        mode_frame.pack(fill=tk.X, pady=2)
+        ttk.Label(mode_frame, text="画面モード").pack(side=tk.LEFT)
+        self.mode = tk.StringVar(value="チーム画面・能力")
+        ttk.Combobox(mode_frame, textvariable=self.mode, values=list(MODES),
+                     state="readonly", width=24).pack(side=tk.LEFT, padx=4)
+        ttk.Button(mode_frame, text="6枠を切り抜いて読み取る",
+                   command=self.crop_and_read).pack(side=tk.LEFT, padx=4)
+
+        self.status = tk.StringVar(value="待機中")
+        ttk.Label(left, textvariable=self.status).pack(anchor=tk.W, pady=4)
+
+        ttk.Label(right, text="読み取り結果（直して保存できるよ）",
+                  font=("", 11, "bold")).pack(anchor=tk.W)
+        self.member_vars = []
+        for i in range(6):
+            row = ttk.Frame(right)
+            row.pack(fill=tk.X, pady=2)
+            ttk.Label(row, text=f"{i + 1}", width=2).pack(side=tk.LEFT)
+            var = tk.StringVar()
+            ttk.Entry(row, textvariable=var).pack(side=tk.LEFT, fill=tk.X, expand=True)
+            self.member_vars.append(var)
+
+        ttk.Label(right, text="パーティ名").pack(anchor=tk.W, pady=(10, 0))
+        self.party_name = tk.StringVar()
+        ttk.Entry(right, textvariable=self.party_name).pack(fill=tk.X)
+        ttk.Button(right, text="パーティをセーブ",
+                   command=self.save_party).pack(fill=tk.X, pady=6)
+
+        ttk.Label(right, text="セーブ済みパーティ（無制限）",
+                  font=("", 11, "bold")).pack(anchor=tk.W, pady=(8, 0))
+        self.party_list = tk.Listbox(right, height=10)
+        self.party_list.pack(fill=tk.BOTH, expand=True)
+        self.party_list.bind("<<ListboxSelect>>", self.on_party_selected)
+        ttk.Button(right, text="選択したパーティを削除",
+                   command=self.delete_party).pack(fill=tk.X, pady=6)
+
+    # ---------- 映像 ----------
+    def start_capture(self):
+        if cv2 is None:
+            messagebox.showerror("きなこちゃんツール",
+                                 "OpenCVが入っていないよ。requirements.txtを見てね。")
+            return
+        self.stop_capture()
+        backend = cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY
+        self.capture = cv2.VideoCapture(self.camera_index.get(), backend)
+        self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+        self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+        if not self.capture.isOpened():
+            messagebox.showerror("きなこちゃんツール",
+                                 "キャプチャーボードを開けなかったよ。カメラ番号を変えてみてね。")
+            self.capture = None
+            return
+        self.status.set("キャプチャ中（1920x1080を要求）")
+        self._update_frame()
+
+    def stop_capture(self):
+        if self.capture is not None:
+            self.capture.release()
+            self.capture = None
+            self.status.set("キャプチャ停止")
+
+    def _update_frame(self):
+        if self.capture is None:
+            return
+        ok, frame = self.capture.read()
+        if ok:
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            self.current_image = Image.fromarray(rgb)
+            self._draw_preview()
+        self.after(33, self._update_frame)
+
+    def load_image(self):
+        path = filedialog.askopenfilename(
+            filetypes=[("画像", "*.png *.jpg *.jpeg *.bmp *.webp")])
+        if not path:
+            return
+        self.stop_capture()
+        self.current_image = Image.open(path).convert("RGB")
+        self._draw_preview()
+        self.status.set(f"静止画を読み込んだよ: {Path(path).name} "
+                        f"({self.current_image.width}x{self.current_image.height})")
+
+    def _draw_preview(self):
+        if self.current_image is None:
+            return
+        preview = self.current_image.copy()
+        preview.thumbnail((PREVIEW_W, PREVIEW_H))
+        draw = ImageDraw.Draw(preview)
+        sx = preview.width / self.current_image.width
+        sy = preview.height / self.current_image.height
+        for i, (x1, y1, x2, y2) in enumerate(MODES[self.mode.get()], 1):
+            box = (x1 * self.current_image.width * sx,
+                   y1 * self.current_image.height * sy,
+                   x2 * self.current_image.width * sx,
+                   y2 * self.current_image.height * sy)
+            draw.rectangle(box, outline="#ffdd00", width=3)
+            draw.text((box[0] + 6, box[1] + 4), str(i), fill="#ffdd00")
+        self.photo = ImageTk.PhotoImage(preview)
+        self.canvas.delete("all")
+        self.canvas.create_image(PREVIEW_W // 2, PREVIEW_H // 2, image=self.photo)
+
+    def save_snapshot(self):
+        if self.current_image is None:
+            messagebox.showinfo("きなこちゃんツール", "まだ映像がないよ。")
+            return
+        name = datetime.now().strftime("snapshot_%Y%m%d_%H%M%S.png")
+        self.current_image.save(CAPTURE_DIR / name)
+        self.status.set(f"スナップショットを保存したよ: data/captures/{name}")
+
+    # ---------- 読み取り ----------
+    def crop_and_read(self):
+        if self.current_image is None:
+            messagebox.showinfo("きなこちゃんツール", "まず映像か静止画を用意してね。")
+            return
+        self._draw_preview()
+        w, h = self.current_image.size
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        mode_label = self.mode.get()
+        for i, (x1, y1, x2, y2) in enumerate(MODES[mode_label], 1):
+            crop = self.current_image.crop(
+                (int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)))
+            crop.save(CROP_DIR / f"{stamp}_{i}.png")
+            text = try_ocr(crop)
+            first_line = text.splitlines()[0] if text else ""
+            if first_line:
+                self.member_vars[i - 1].set(first_line)
+        self.status.set(f"6枠を切り抜いて data/crops/ に保存したよ（{mode_label}）。"
+                        "OCR結果は右側で直せるよ。")
+
+    # ---------- パーティ ----------
+    def save_party(self):
+        members = [{"name": v.get().strip()} for v in self.member_vars]
+        party = self.store.save_party(self.party_name.get(), members)
+        self.refresh_party_list()
+        self.status.set(f"パーティ「{party['name']}」をセーブしたよ。")
+
+    def refresh_party_list(self):
+        self.parties = self.store.list_parties()
+        self.party_list.delete(0, tk.END)
+        for party in self.parties:
+            names = "、".join(m.get("name", "") for m in party["members"] if m.get("name"))
+            self.party_list.insert(tk.END, f"{party['name']}（{names}）")
+
+    def _selected_party(self):
+        selection = self.party_list.curselection()
+        if not selection:
+            return None
+        return self.parties[selection[0]]
+
+    def on_party_selected(self, _event=None):
+        party = self._selected_party()
+        if not party:
+            return
+        self.party_name.set(party["name"])
+        for var, member in zip(self.member_vars, party["members"]):
+            var.set(member.get("name", ""))
+
+    def delete_party(self):
+        party = self._selected_party()
+        if not party:
+            messagebox.showinfo("きなこちゃんツール", "削除するパーティを選んでね。")
+            return
+        if messagebox.askyesno("きなこちゃんツール",
+                               f"パーティ「{party['name']}」を削除する？"):
+            self.store.delete_party(party["id"])
+            self.refresh_party_list()
+            self.status.set(f"パーティ「{party['name']}」を削除したよ。")
+
+    # ---------- OBS出力 ----------
+    def start_overlay(self):
+        try:
+            url = self.overlay.start()
+        except OSError as error:
+            messagebox.showerror("きなこちゃんツール",
+                                 f"OBS出力を開始できなかったよ: {error}")
+            return
+        if not getattr(self, "_overlay_syncing", False):
+            self._overlay_syncing = True
+            self._sync_overlay()
+        self.status.set(f"OBS出力中: {url} をOBSのブラウザソースに登録してね"
+                        "（幅1920・高さ1080）")
+        messagebox.showinfo(
+            "きなこちゃんツール",
+            f"OBS出力を開始したよ。\n\nOBSで「ブラウザ」ソースを追加して、"
+            f"URLに {url} 、幅1920、高さ1080を設定してね。")
+
+    def _sync_overlay(self):
+        self.overlay.update_state(
+            opponent=[v.get().strip() for v in self.member_vars],
+            active=self.active_slot.get(),
+        )
+        self.after(500, self._sync_overlay)
+
+    # ---------- アップデート ----------
+    def check_update(self):
+        try:
+            manifest = updater.check_for_update()
+        except Exception as error:
+            messagebox.showinfo("きなこちゃんツール", str(error))
+            return
+        if manifest is None:
+            messagebox.showinfo("きなこちゃんツール",
+                                f"今のバージョン v{updater.CURRENT_VERSION} が最新だよ。")
+            return
+        notes = manifest.get("notes", "")
+        if not messagebox.askyesno(
+                "きなこちゃんツール",
+                f"新しいバージョン v{manifest.get('version')} があるよ。\n{notes}\n\n"
+                "アップデートする？（セーブデータはそのまま残るよ）"):
+            return
+        try:
+            new_version = updater.download_and_apply(manifest)
+        except Exception as error:
+            messagebox.showerror("きなこちゃんツール", str(error))
+            return
+        messagebox.showinfo(
+            "きなこちゃんツール",
+            f"v{new_version} にアップデートしたよ。アプリを再起動してね。")
+        self.on_close()
+
+    def on_close(self):
+        self.stop_capture()
+        self.destroy()
+
+
+if __name__ == "__main__":
+    KinakoTool().mainloop()
