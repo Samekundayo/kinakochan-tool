@@ -31,8 +31,9 @@ from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 CAPTURE_DIR = DATA_DIR / "captures"
+OUTPUT_DIR = BASE_DIR / "output"
 CROP_DIR = DATA_DIR / "crops"
-for d in (CAPTURE_DIR, CROP_DIR):
+for d in (CAPTURE_DIR, CROP_DIR, OUTPUT_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 # 画面モードごとの6枠（画面全体に対する相対座標 x1,y1,x2,y2）
@@ -335,6 +336,22 @@ class KinakoTool(tk.Tk):
             images.append("data:image/png;base64,"
                           + base64.b64encode(buf.getvalue()).decode())
         self.opponent_images = images
+        # パニパニツール方式: outputフォルダにも画像を書き出す。
+        # OBSに画像ソースとして置くと自動で更新される。
+        try:
+            for i, sprite in enumerate(sprites, 1):
+                sprite.convert("RGB").save(OUTPUT_DIR / f"opponent_{i}.png")
+            strip = Image.new("RGB", (sprites[0].width, sprites[0].height * 6))
+            for i, sprite in enumerate(sprites):
+                strip.paste(sprite.convert("RGB"), (0, i * sprites[0].height))
+            strip.save(OUTPUT_DIR / "opponent_party.png")
+            if self.current_image is not None:
+                w, h = self.current_image.size
+                own = self.current_image.crop(
+                    (int(0.040 * w), int(0.140 * h), int(0.318 * w), int(0.835 * h)))
+                own.save(OUTPUT_DIR / "own_party.png")
+        except OSError:
+            pass
         # 覚えているポケモンは名前も添える
         for var, sprite in zip(self.member_vars, sprites):
             name, _score = self.templates.recognize(sprite)
