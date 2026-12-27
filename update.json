@@ -1,5 +1,5 @@
 {
-  "version": "0.8.4",
+  "version": "0.9.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "キャプチャボードの候補を広く探すようにしました"
+  "notes": "OBS経由で映像を取得できるようになりました（キャプボの取り合いなし）"
 }

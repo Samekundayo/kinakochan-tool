@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw, ImageTk
 from party_store import PartyStore
 import updater
 from capture_devices import device_choices, parse_index
+from obs_client import ObsClient, ObsError
 from overlay import OverlayServer
 from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
                         cutout, is_selection_screen)
@@ -111,6 +112,9 @@ class KinakoTool(tk.Tk):
         self.templates = TemplateStore(DATA_DIR / "templates", BASE_DIR / "seed_templates.json")
         self.opponent_images = [""] * 6
         self._last_selection_hash = None
+        self.obs_client = None
+        self._obs_running = False
+        self._obs_pending_image = None
         self.capture = None
         self.current_image: Image.Image | None = None
         self.photo = None
@@ -160,6 +164,28 @@ class KinakoTool(tk.Tk):
         self.active_slot = tk.IntVar(value=0)
         ttk.Spinbox(controls, from_=0, to=6, width=4,
                     textvariable=self.active_slot).pack(side=tk.LEFT, padx=4)
+
+        obs_frame = ttk.Frame(left)
+        obs_frame.pack(fill=tk.X, pady=2)
+        ttk.Label(obs_frame, text="OBSポート").pack(side=tk.LEFT)
+        self.obs_port = tk.StringVar(value="4455")
+        ttk.Entry(obs_frame, textvariable=self.obs_port, width=7).pack(side=tk.LEFT, padx=4)
+        ttk.Label(obs_frame, text="パスワード").pack(side=tk.LEFT)
+        self.obs_password = tk.StringVar()
+        ttk.Entry(obs_frame, textvariable=self.obs_password, width=14,
+                  show="*").pack(side=tk.LEFT, padx=4)
+        ttk.Label(obs_frame, text="映像ソース名").pack(side=tk.LEFT)
+        self.obs_source = tk.StringVar()
+        ttk.Entry(obs_frame, textvariable=self.obs_source, width=22).pack(side=tk.LEFT, padx=4)
+        ttk.Button(obs_frame, text="OBSから映像取得",
+                   command=self.start_obs_capture).pack(side=tk.LEFT, padx=4)
+        ttk.Button(obs_frame, text="OBS取得停止",
+                   command=self.stop_obs_capture).pack(side=tk.LEFT, padx=4)
+        saved = self._load_settings()
+        if saved.get("obs_port"):
+            self.obs_port.set(str(saved["obs_port"]))
+        if saved.get("obs_source"):
+            self.obs_source.set(saved["obs_source"])
 
         mode_frame = ttk.Frame(left)
         mode_frame.pack(fill=tk.X, pady=2)
@@ -309,6 +335,68 @@ class KinakoTool(tk.Tk):
         name = datetime.now().strftime("snapshot_%Y%m%d_%H%M%S.png")
         self.current_image.save(CAPTURE_DIR / name)
         self.status.set(f"スナップショットを保存したよ: data/captures/{name}")
+
+    # ---------- OBS経由の映像取得 ----------
+    def start_obs_capture(self):
+        settings = self._load_settings()
+        self._save_settings(
+            obs_port=self.obs_port.get(),
+            obs_source=self.obs_source.get(),
+        )
+        try:
+            port = int(self.obs_port.get())
+        except ValueError:
+            messagebox.showerror("きなこちゃんツール", "OBSポートは数字で入れてね")
+            return
+        client = ObsClient(port=port, password=self.obs_password.get())
+        try:
+            client.connect()
+            inputs = client.list_inputs()
+        except (ObsError, OSError) as error:
+            messagebox.showerror(
+                "きなこちゃんツール",
+                f"OBSに接続できなかったよ: {error}\n"
+                "OBSの「ツール > obs-websocket設定」でサーバーを有効にして、"
+                "ポートとパスワードを確認してね。")
+            return
+        if not self.obs_source.get().strip() and inputs:
+            self.obs_source.set(inputs[0])
+        self.obs_client = client
+        self._obs_running = True
+        self.status.set(
+            f"OBSから映像取得中: {self.obs_source.get()}"
+            f"（ソース候補: {', '.join(inputs)}）")
+        import threading
+        threading.Thread(target=self._obs_capture_loop, daemon=True).start()
+        self.after(200, self._apply_obs_image)
+
+    def _obs_capture_loop(self):
+        import io as _io
+        while self._obs_running and self.obs_client is not None:
+            try:
+                png = self.obs_client.get_source_screenshot(
+                    self.obs_source.get().strip())
+                self._obs_pending_image = Image.open(_io.BytesIO(png)).convert("RGB")
+            except Exception:
+                break
+            import time
+            time.sleep(0.5)
+
+    def _apply_obs_image(self):
+        if not self._obs_running:
+            return
+        if self._obs_pending_image is not None:
+            self.current_image = self._obs_pending_image
+            self._obs_pending_image = None
+            self._draw_preview()
+        self.after(200, self._apply_obs_image)
+
+    def stop_obs_capture(self):
+        self._obs_running = False
+        if self.obs_client is not None:
+            self.obs_client.close()
+            self.obs_client = None
+        self.status.set("OBSからの映像取得を停止したよ")
 
     # ---------- 読み取り ----------
     def crop_and_read(self):
