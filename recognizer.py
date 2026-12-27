@@ -126,16 +126,28 @@ def cutout(sprite: Image.Image) -> Image.Image:
     return rgba.crop(bbox) if bbox else rgba
 
 
-# 枠の右側にあるタイプ表示の部分
-TYPE_BOXES = [
-    (0.908, 0.148 + i * 0.117, 0.964, 0.148 + i * 0.117 + 0.052)
+# 枠の右上にあるタイプアイコン（1匹につき最大2個を個別に切り取る）
+TYPE_ICON_BOXES = [
+    [(0.9115, 0.150 + i * 0.117, 0.9365, 0.150 + i * 0.117 + 0.043),
+     (0.9395, 0.150 + i * 0.117, 0.9645, 0.150 + i * 0.117 + 0.043)]
     for i in range(6)
 ]
 
 
-def crop_type_badges(image: Image.Image) -> list[Image.Image]:
+def crop_type_badges(image: Image.Image) -> list[list[Image.Image]]:
+    """タイプアイコンを1個ずつ切り取る。単タイプの空き枠は除く。"""
     w, h = image.size
-    return [
-        image.crop((int(x1 * w), int(y1 * h), int(x2 * w), int(y2 * h)))
-        for x1, y1, x2, y2 in TYPE_BOXES
-    ]
+    result = []
+    for boxes in TYPE_ICON_BOXES:
+        icons = []
+        for x1, y1, x2, y2 in boxes:
+            icon = image.crop((int(x1 * w), int(y1 * h),
+                               int(x2 * w), int(y2 * h)))
+            # 空き枠はパネルの赤い背景だけになるので、色のばらつきで判定する
+            pixels = list(icon.convert("RGB").resize((16, 16)).getdata())
+            reds = sum(1 for r, g, b in pixels
+                       if 90 < r < 210 and g < 75 and b < 95 and r > g + 45)
+            if reds < len(pixels) * 0.50:
+                icons.append(icon)
+        result.append(icons)
+    return result

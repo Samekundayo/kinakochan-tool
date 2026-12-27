@@ -556,22 +556,23 @@ class KinakoTool(tk.Tk):
             panel = Image.new("RGB", (150, 1080), (145, 16, 40))
             draw = ImageDraw.Draw(panel)
             badges = (crop_type_badges(self.current_image)
-                      if self.current_image is not None else [None] * 6)
+                      if self.current_image is not None else [[]] * 6)
+            # 全員同じ倍率で拡大する（ゲーム画面での大きさの比率を保つ）
+            source_w = self.current_image.width if self.current_image else 1920
+            uniform_scale = 150 / (0.080 * source_w)
             for i, image in enumerate(display):
                 icon = image.copy()
-                # 枠いっぱいに大きく表示する
-                scale = min(146 / icon.width, 158 / icon.height)
                 icon = icon.resize(
-                    (max(1, int(icon.width * scale)),
-                     max(1, int(icon.height * scale))), Image.LANCZOS)
+                    (max(1, int(icon.width * uniform_scale)),
+                     max(1, int(icon.height * uniform_scale))), Image.LANCZOS)
                 panel.paste(icon, ((150 - icon.width) // 2,
                                    i * 180 + (180 - icon.height) // 2), icon)
-                # タイプ表示を右下に添える
-                if badges[i] is not None:
-                    badge = badges[i].convert("RGBA")
-                    badge.thumbnail((86, 40))
-                    panel.paste(badge, (150 - badge.width - 4,
-                                        i * 180 + 180 - badge.height - 4), badge)
+                # タイプアイコンを同じ大きさで右下に並べる
+                for j, badge_image in enumerate(reversed(badges[i])):
+                    badge = badge_image.convert("RGBA").resize(
+                        (36, 36), Image.LANCZOS)
+                    panel.paste(badge, (150 - 40 - j * 40,
+                                        i * 180 + 180 - 40), badge)
                 draw.line([(0, (i + 1) * 180), (150, (i + 1) * 180)],
                           fill=(255, 180, 190), width=2)
             panel.save(OUTPUT_DIR / "opponent_strip.png")

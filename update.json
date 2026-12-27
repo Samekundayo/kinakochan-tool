@@ -1,5 +1,5 @@
 {
-  "version": "0.13.0",
+  "version": "0.13.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "相手表示を大きく、タイプ表示付きに。撮影は1対戦に1回だけになりました"
+  "notes": "相手表示を全員同じ倍率にし、タイプアイコンの切り抜きを整えました"
 }
