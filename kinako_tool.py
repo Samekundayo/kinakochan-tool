@@ -24,6 +24,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from party_store import PartyStore
 import updater
+from capture_devices import device_choices, parse_index
 from overlay import OverlayServer
 from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
                         cutout, is_selection_screen)
@@ -135,10 +136,14 @@ class KinakoTool(tk.Tk):
 
         controls = ttk.Frame(left)
         controls.pack(fill=tk.X, pady=6)
-        ttk.Label(controls, text="カメラ番号").pack(side=tk.LEFT)
-        self.camera_index = tk.IntVar(value=0)
-        ttk.Spinbox(controls, from_=0, to=9, width=4,
-                    textvariable=self.camera_index).pack(side=tk.LEFT, padx=4)
+        ttk.Label(controls, text="キャプチャーボード").pack(side=tk.LEFT)
+        self.camera_choice = tk.StringVar()
+        self.camera_box = ttk.Combobox(controls, textvariable=self.camera_choice,
+                                       state="readonly", width=28)
+        self.camera_box.pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="再検索",
+                   command=self.refresh_cameras).pack(side=tk.LEFT, padx=2)
+        self.refresh_cameras()
         ttk.Button(controls, text="キャプチャ開始",
                    command=self.start_capture).pack(side=tk.LEFT, padx=4)
         ttk.Button(controls, text="停止",
@@ -200,6 +205,36 @@ class KinakoTool(tk.Tk):
         ttk.Button(right, text="選択したパーティを削除",
                    command=self.delete_party).pack(fill=tk.X, pady=6)
 
+    def refresh_cameras(self):
+        choices = device_choices()
+        self.camera_box["values"] = choices
+        saved = self._load_settings().get("camera_index", 0)
+        for choice in choices:
+            if parse_index(choice) == saved:
+                self.camera_choice.set(choice)
+                break
+        else:
+            if choices:
+                self.camera_choice.set(choices[0])
+        self.status.set(f"キャプチャーボード候補を{len(choices)}件見つけたよ")
+
+    def _settings_path(self):
+        return DATA_DIR / "settings.json"
+
+    def _load_settings(self):
+        import json
+        try:
+            return json.loads(self._settings_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_settings(self, **kwargs):
+        import json
+        settings = self._load_settings()
+        settings.update(kwargs)
+        self._settings_path().write_text(
+            json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+
     # ---------- 映像 ----------
     def start_capture(self):
         if cv2 is None:
@@ -208,7 +243,7 @@ class KinakoTool(tk.Tk):
             return
         self.stop_capture()
         backend = cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY
-        self.capture = cv2.VideoCapture(self.camera_index.get(), backend)
+        self.capture = cv2.VideoCapture(parse_index(self.camera_choice.get()), backend)
         self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
         self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
         if not self.capture.isOpened():
@@ -216,7 +251,8 @@ class KinakoTool(tk.Tk):
                                  "キャプチャーボードを開けなかったよ。カメラ番号を変えてみてね。")
             self.capture = None
             return
-        self.status.set("キャプチャ中（1920x1080を要求）")
+        self._save_settings(camera_index=parse_index(self.camera_choice.get()))
+        self.status.set(f"キャプチャ中: {self.camera_choice.get()}（1920x1080を要求）")
         self._update_frame()
 
     def stop_capture(self):
