@@ -119,7 +119,15 @@ def is_selection_screen(image: Image.Image) -> bool:
             r, g, b = rgb.getpixel((int(fx * w), int(y * h)))
             if b > 110 and b > r + 25 and g > 40:
                 blue_hits += 1
-    return blue_hits >= 10
+    if blue_hits < 10:
+        return False
+    # 左下の「選出完了」バーがあるのが選出画面。対戦中の交代画面にはない。
+    bar = rgb.crop((int(0.05 * w), int(0.845 * h),
+                    int(0.30 * w), int(0.905 * h))).resize((100, 24))
+    pixels = list(bar.getdata())
+    dark_blue = sum(1 for r, g, b in pixels
+                    if b > 60 and b > r + 20 and r < 90)
+    return dark_blue > len(pixels) * 0.55
 
 
 # 表示用: 毎回同じ位置の正方形で切り取る（大きさと位置がそろう）
@@ -179,3 +187,55 @@ def crop_type_badges(image: Image.Image) -> list[list[Image.Image]]:
                 icons.append(icon)
         result.append(icons)
     return result
+
+
+def is_vs_screen(image: Image.Image) -> bool:
+    """対戦開始前のVS画面か。中央のVSと下の名前プレートで判定する。
+
+    上の文字はランクマッチなど変わるので使わない。
+    パニパニツールの「対戦を始めます」判定にあたる、撮影許可の合図。
+    """
+    w, h = image.size
+    rgb = image.convert("RGB")
+
+    def ratio(box, test):
+        x1, y1, x2, y2 = box
+        crop = rgb.crop((int(x1 * w), int(y1 * h),
+                         int(x2 * w), int(y2 * h))).resize((80, 40))
+        pixels = list(crop.getdata())
+        return sum(1 for px in pixels if test(*px)) / len(pixels)
+
+    center_purple = ratio((0.40, 0.38, 0.62, 0.62),
+                          lambda r, g, b: b > 120 and r > 60 and g < 110
+                          and b > g + 40)
+    left_blue = ratio((0.10, 0.86, 0.35, 0.95),
+                      lambda r, g, b: b > 100 and b > r + 30)
+    right_red = ratio((0.65, 0.86, 0.90, 0.95),
+                      lambda r, g, b: r > 120 and r > g + 50 and r > b + 30)
+    return center_purple > 0.25 and left_blue > 0.6 and right_red > 0.6
+
+
+def result_screen(image: Image.Image) -> str | None:
+    """試合終了画面なら "win" / "lose" を返す。違えば None。
+
+    勝った側に黄色いWIN、負けた側に灰色のLOSEが出る。
+    自分は左側なので、左が明るければ勝ち、右が明るければ負け。
+    """
+    w, h = image.size
+    rgb = image.convert("RGB")
+
+    def bright_ratio(box):
+        x1, y1, x2, y2 = box
+        crop = rgb.crop((int(x1 * w), int(y1 * h),
+                         int(x2 * w), int(y2 * h))).resize((100, 50))
+        pixels = list(crop.getdata())
+        return sum(1 for r, g, b in pixels
+                   if g > 170 and r > 120 and b < 110) / len(pixels)
+
+    left = bright_ratio((0.14, 0.53, 0.36, 0.71))
+    right = bright_ratio((0.62, 0.53, 0.88, 0.71))
+    if left > 0.15 and right < 0.05:
+        return "win"
+    if right > 0.15 and left < 0.05:
+        return "lose"
+    return None

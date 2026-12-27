@@ -28,7 +28,8 @@ from capture_devices import device_choices, parse_index
 from obs_client import ObsClient, ObsError
 from overlay import OverlayServer
 from recognizer import (OPPONENT_BOXES, TemplateStore, crop_sprites,
-                        crop_squares, crop_type_badges, cutout, is_selection_screen)
+                        crop_squares, crop_type_badges, cutout, is_selection_screen,
+                        is_vs_screen, result_screen)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -488,7 +489,32 @@ class KinakoTool(tk.Tk):
             if self.auto_watch.get() and self.current_image is not None:
                 import time
                 now = time.time()
-                if is_selection_screen(self.current_image):
+                outcome = result_screen(self.current_image)
+                if outcome and not getattr(self, "_result_counted", False):
+                    self._result_counted = True
+                    self._captured_this_battle = False
+                    self._scene_state = "idle"
+                    counts = self._load_settings()
+                    key = "wins" if outcome == "win" else "losses"
+                    counts[key] = int(counts.get(key, 0)) + 1
+                    self._save_settings(**{key: counts[key]})
+                    try:
+                        (OUTPUT_DIR / "win.txt").write_text(
+                            str(counts.get("wins", 0)), encoding="utf-8")
+                        (OUTPUT_DIR / "lose.txt").write_text(
+                            str(counts.get("losses", 0)), encoding="utf-8")
+                    except OSError:
+                        pass
+                    self.status.set(
+                        f"{'勝ち' if outcome == 'win' else '負け'}を記録したよ"
+                        f"（{counts.get('wins', 0)}勝{counts.get('losses', 0)}敗）")
+                elif is_vs_screen(self.current_image) and not is_selection_screen(self.current_image):
+                    self._result_counted = False
+                    # 対戦開始のVS画面: 次の選出画面で1回だけ撮る許可を出す
+                    self._captured_this_battle = False
+                    self._scene_state = "vs"
+                    self._selection_gone_since = None
+                elif is_selection_screen(self.current_image):
                     self._selection_gone_since = None
                     if self._scene_state != "selection":
                         self._scene_state = "selection"
