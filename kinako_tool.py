@@ -216,7 +216,8 @@ class KinakoTool(tk.Tk):
         else:
             if choices:
                 self.camera_choice.set(choices[0])
-        self.status.set(f"キャプチャーボード候補を{len(choices)}件見つけたよ")
+        if hasattr(self, "status"):
+            self.status.set(f"キャプチャーボード候補を{len(choices)}件見つけたよ")
 
     def _settings_path(self):
         return DATA_DIR / "settings.json"

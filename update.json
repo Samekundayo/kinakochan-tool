@@ -1,5 +1,5 @@
 {
-  "version": "0.8.2",
+  "version": "0.8.3",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "アップデート確認の取得先をキャッシュの短い場所へ移しました"
+  "notes": "起動できない不具合を直しました"
 }
