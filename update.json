@@ -1,5 +1,5 @@
 {
-  "version": "0.11.1",
+  "version": "0.12.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "アップデート確認を複数箇所から読むようにして、古い情報に引っかからないようにしました"
+  "notes": "OBS表示を右端ストリップ型にしました（相手6匹が縦に並びます）"
 }

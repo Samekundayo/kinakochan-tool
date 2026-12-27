@@ -19,20 +19,24 @@ OVERLAY_HTML = """<!DOCTYPE html>
   html, body { margin:0; padding:0; width:1920px; height:1080px;
                background:transparent; overflow:hidden;
                font-family:"Yu Gothic UI","Meiryo",sans-serif; }
-  #opponent { position:absolute; top:0; right:0; width:360px; height:900px;
-              background:rgba(180,30,40,0.85); color:#fff;
-              box-sizing:border-box; padding:16px; }
-  #opponent h1 { font-size:28px; margin:0 0 12px; }
-  .slot { background:rgba(255,255,255,0.15); border:3px solid transparent;
-          border-radius:12px; padding:14px; margin-bottom:12px;
-          font-size:30px; min-height:44px; }
-  .slot img { height:92px; display:block; margin:0 auto; }
-  .slot .name { text-align:center; font-size:26px; }
-  .slot.active { border-color:#ffdd00; background:rgba(255,221,0,0.35); }
-  .slot.fainted { opacity:0.45; }
-  #damage { position:absolute; left:0; bottom:0; width:1920px; height:180px;
+  #opponent { position:absolute; top:0; right:0; width:150px; height:1080px;
+              background:linear-gradient(180deg,#a1122c,#7d0d24); color:#fff;
+              box-sizing:border-box; padding:0; }
+  #opponent h1 { display:none; }
+  .slot { height:180px; box-sizing:border-box; padding:10px 6px 4px;
+          border-bottom:2px solid rgba(255,255,255,0.35);
+          display:flex; flex-direction:column; align-items:center;
+          justify-content:center; }
+  .slot img { max-height:128px; max-width:132px; display:block;
+              filter:drop-shadow(0 4px 6px rgba(0,0,0,0.45)); }
+  .slot .name { text-align:center; font-size:19px; font-weight:bold;
+                text-shadow:0 2px 3px rgba(0,0,0,0.6); margin-top:2px; }
+  .slot.active { background:rgba(255,221,0,0.38);
+                 box-shadow:inset 0 0 0 4px #ffdd00; }
+  .slot.fainted { opacity:0.4; filter:grayscale(80%); }
+  #damage { position:absolute; left:0; bottom:0; width:1770px; height:120px;
             background:rgba(30,80,180,0.88); color:#fff;
-            box-sizing:border-box; padding:20px 28px; font-size:34px; }
+            box-sizing:border-box; padding:16px 24px; font-size:32px; }
 </style>
 </head>
 <body>
