@@ -1,5 +1,5 @@
 {
-  "version": "0.14.0",
+  "version": "0.14.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "相手表示は固定位置の正方形切り抜きにし、タイプを重ねて表示します"
+  "notes": "相手表示の更新は対戦開始前の選出画面のみ。対戦中の交代画面では更新しません"
 }

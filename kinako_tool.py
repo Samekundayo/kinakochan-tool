@@ -472,29 +472,37 @@ class KinakoTool(tk.Tk):
             self.status.set(f"相手6匹を全部認識したよ（覚えているポケモン: {known}匹）")
 
     def _watch_selection_screen(self):
-        """選出画面になったら相手6匹を切り取ってOBS表示へ送る。"""
+        """対戦開始前の選出画面でのみ、相手6匹を1回だけ撮る。
+
+        パニパニツールの考え方: 撮影許可は対戦開始前の画面でだけ立ち、
+        撮ったらすぐ下りる。対戦中の交代画面などでは更新しない。
+        """
         try:
             if self.auto_watch.get() and self.current_image is not None:
+                import time
+                now = time.time()
                 if is_selection_screen(self.current_image):
                     self._selection_gone_since = None
                     if self._scene_state != "selection":
                         self._scene_state = "selection"
                         self._switch_scene(self.scene_selection.get())
-                    # 1回の対戦で1度だけ撮る（エフェクトでカクカク動かないように）
                     if not getattr(self, "_captured_this_battle", False):
                         self._captured_this_battle = True
                         self._show_opponent_sprites(
                             crop_sprites(self.current_image))
-                elif self._scene_state == "selection":
-                    # 選出画面が消えて少し経ったら対戦開始とみなす
-                    import time
-                    now = time.time()
+                else:
                     if self._selection_gone_since is None:
                         self._selection_gone_since = now
-                    elif now - self._selection_gone_since > 3:
+                    gone = now - self._selection_gone_since
+                    if self._scene_state == "selection" and gone > 3:
                         self._scene_state = "battle"
-                        self._captured_this_battle = False
                         self._switch_scene(self.scene_battle.get())
+                    # 対戦中は絶対に撮り直さない。選出画面でない状態が
+                    # 45秒続いたら対戦終了とみなし、次戦用に解除する。
+                    if gone > 45:
+                        self._captured_this_battle = False
+                        if self._scene_state == "battle":
+                            self._scene_state = "idle"
         except Exception:
             pass
         self.after(700, self._watch_selection_screen)

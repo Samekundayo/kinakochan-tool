@@ -108,7 +108,18 @@ def is_selection_screen(image: Image.Image) -> bool:
                                         int((y1 + (y2 - y1) * fy) * h)))
                 if r > 80 and r > g + 35 and r > b + 25 and g < 90:
                     hits += 1
-    return hits >= 18
+    if hits < 18:
+        return False
+    # 対戦中の交代画面と間違えないよう、左側の自分の青いパネルも確認する。
+    # 選出画面では左に青〜紫のパネルが6枚並ぶ。
+    blue_hits = 0
+    for i in range(6):
+        y = 0.19 + i * 0.117
+        for fx in (0.06, 0.12, 0.20):
+            r, g, b = rgb.getpixel((int(fx * w), int(y * h)))
+            if b > 110 and b > r + 25 and g > 40:
+                blue_hits += 1
+    return blue_hits >= 10
 
 
 # 表示用: 毎回同じ位置の正方形で切り取る（大きさと位置がそろう）
