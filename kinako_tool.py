@@ -141,18 +141,74 @@ class KinakoTool(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.on_close)
 
     # ---------- UI ----------
+    def _apply_theme(self):
+        """近未来感のあるダークテーマ（深い紺＋シアン＋きなこ色）。"""
+        bg = "#0b1026"
+        panel = "#141b3d"
+        accent = "#22d3ee"
+        kinako = "#f5c86b"
+        text = "#e6f4ff"
+        muted = "#8fb8d8"
+        self.configure(bg=bg)
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(".", background=bg, foreground=text,
+                        font=("Yu Gothic UI", 10))
+        style.configure("TFrame", background=bg)
+        style.configure("TLabel", background=bg, foreground=text)
+        style.configure("Header.TLabel", background=bg, foreground=accent,
+                        font=("Yu Gothic UI", 16, "bold"))
+        style.configure("Sub.TLabel", background=bg, foreground=muted,
+                        font=("Yu Gothic UI", 9))
+        style.configure("TButton", background=panel, foreground=text,
+                        bordercolor=accent, lightcolor=panel,
+                        darkcolor=panel, padding=(8, 4))
+        style.map("TButton",
+                  background=[("active", "#1d2a5e"), ("pressed", "#0e3a4d")],
+                  foreground=[("active", kinako)])
+        style.configure("TEntry", fieldbackground=panel, foreground=text,
+                        insertcolor=accent, bordercolor=accent)
+        style.configure("TCombobox", fieldbackground=panel, foreground=text,
+                        background=panel, arrowcolor=accent,
+                        bordercolor=accent)
+        style.map("TCombobox", fieldbackground=[("readonly", panel)],
+                  foreground=[("readonly", text)])
+        style.configure("TCheckbutton", background=bg, foreground=text,
+                        indicatorbackground=panel, indicatorforeground=accent)
+        style.map("TCheckbutton", background=[("active", bg)])
+        style.configure("TListbox", background=panel, foreground=text,
+                        selectbackground="#0e3a4d", selectforeground=kinako)
+        style.configure("Horizontal.TScale", background=bg,
+                        troughcolor=panel)
+        self._theme = {"bg": bg, "panel": panel, "accent": accent,
+                       "kinako": kinako, "text": text, "muted": muted}
+
     def _build_ui(self):
-        left = ttk.Frame(self)
+        self._apply_theme()
+        header = ttk.Frame(self)
+        header.pack(fill=tk.X, padx=12, pady=(10, 2))
+        ttk.Label(header, text="きなこちゃんツール",
+                  style="Header.TLabel").pack(side=tk.LEFT)
+        ttk.Label(header,
+                  text=f"  KINAKO CHAN TOOL  v{updater.CURRENT_VERSION}",
+                  style="Sub.TLabel").pack(side=tk.LEFT, pady=(6, 0))
+        body = ttk.Frame(self)
+        body.pack(fill=tk.BOTH, expand=True)
+        left = ttk.Frame(body)
         left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=8, pady=8)
-        right = ttk.Frame(self, width=300)
+        right = ttk.Frame(body, width=300)
         right.pack(side=tk.RIGHT, fill=tk.Y, padx=8, pady=8)
 
-        self.canvas = tk.Canvas(left, width=PREVIEW_W, height=PREVIEW_H, bg="#222222")
+        self.canvas = tk.Canvas(left, width=PREVIEW_W, height=PREVIEW_H, bg="#070b1d", highlightthickness=1,
+                               highlightbackground="#22d3ee")
         self.canvas.pack()
         self.canvas.create_text(
             PREVIEW_W // 2, PREVIEW_H // 2,
             text="キャプチャーボードを開始するか、静止画を読み込んでね",
-            fill="#ffffff", font=("", 16),
+            fill="#8fb8d8", font=("Yu Gothic UI", 16),
         )
 
         controls = ttk.Frame(left)
