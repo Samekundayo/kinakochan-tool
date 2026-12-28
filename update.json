@@ -1,5 +1,5 @@
 {
-  "version": "0.15.0",
+  "version": "0.15.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "VS画面で許可、選出画面で1回だけ撮影。対戦中は更新なし。勝敗カウント付き"
+  "notes": "選出で撮影、VS表示でロック、勝敗画面で解除。リセットボタンと遷移ログ付き"
 }

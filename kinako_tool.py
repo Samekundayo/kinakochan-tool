@@ -22,6 +22,7 @@ except ImportError:  # OpenCVがなくても静止画モードは動く
 
 from PIL import Image, ImageDraw, ImageTk
 
+from battle_state import BattleState
 from party_store import PartyStore
 import updater
 from capture_devices import device_choices, parse_index
@@ -129,6 +130,7 @@ class KinakoTool(tk.Tk):
         self._obs_running = False
         self._obs_pending_image = None
         self._scene_state = "unknown"
+        self.battle = BattleState()
         self._selection_gone_since = None
         self.capture = None
         self.current_image: Image.Image | None = None
@@ -474,28 +476,51 @@ class KinakoTool(tk.Tk):
         else:
             self.status.set(f"相手6匹を全部認識したよ（覚えているポケモン: {known}匹）")
 
+    def _log_state(self, message):
+        try:
+            with open(DATA_DIR / "state_log.txt", "a", encoding="utf-8") as f:
+                f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}\n")
+        except OSError:
+            pass
+
     def _reset_capture_lock(self):
-        self._captured_this_battle = False
+        # ゲーム落ち・エラー用: ロックも勝敗の記録待ちも初期状態へ
+        self.battle.reset()
         self._scene_state = "idle"
-        self.status.set("次の対戦の選出画面で相手6匹を撮り直すよ")
+        self._log_state("reset button -> idle")
+        self.status.set("リセットしたよ。次の選出画面で相手6匹を撮り直すよ")
 
     def _watch_selection_screen(self):
-        """対戦開始前の選出画面でのみ、相手6匹を1回だけ撮る。
+        """選出で撮影 -> VSでロック -> 勝敗で解除。
 
-        パニパニツールの考え方: 撮影許可は対戦開始前の画面でだけ立ち、
-        撮ったらすぐ下りる。対戦中の交代画面などでは更新しない。
+        選出画面はVS表示より前にある（さめくん確認済み）。
+        ロック中は交換画面が選出画面に似て見えても絶対に撮らない。
+        時間では解除しない。解除は勝敗画面（2回連続確認）か
+        リセットボタンだけ。
         """
         try:
             if self.auto_watch.get() and self.current_image is not None:
-                import time
-                now = time.time()
                 outcome = result_screen(self.current_image)
-                if outcome and not getattr(self, "_result_counted", False):
-                    self._result_counted = True
-                    self._captured_this_battle = False
+                selection = is_selection_screen(self.current_image)
+                vs = (not selection) and is_vs_screen(self.current_image)
+                action = self.battle.observe(
+                    selection=selection, vs=vs, result=outcome)
+                if action == "capture":
+                    self._scene_state = "selection"
+                    self._switch_scene(self.scene_selection.get())
+                    self._log_state("selection -> captured (capture once)")
+                    self._show_opponent_sprites(
+                        crop_sprites(self.current_image))
+                elif action == "lock":
+                    self._scene_state = "battle"
+                    self._switch_scene(self.scene_battle.get())
+                    self._log_state("VS -> locked (no capture until result)")
+                    self.status.set("VS画面でロックしたよ。対戦中は相手表示を変えないよ")
+                elif action in ("win", "lose"):
                     self._scene_state = "idle"
+                    self._log_state(f"result {action} -> idle (unlocked)")
                     counts = self._load_settings()
-                    key = "wins" if outcome == "win" else "losses"
+                    key = "wins" if action == "win" else "losses"
                     counts[key] = int(counts.get(key, 0)) + 1
                     self._save_settings(**{key: counts[key]})
                     try:
@@ -506,38 +531,9 @@ class KinakoTool(tk.Tk):
                     except OSError:
                         pass
                     self.status.set(
-                        f"{'勝ち' if outcome == 'win' else '負け'}を記録したよ"
-                        f"（{counts.get('wins', 0)}勝{counts.get('losses', 0)}敗）")
-                elif is_vs_screen(self.current_image) and not is_selection_screen(self.current_image):
-                    self._result_counted = False
-                    # 対戦開始のVS画面: 次の選出画面で1回だけ撮る許可を出す
-                    self._captured_this_battle = False
-                    self._scene_state = "vs"
-                    self._selection_gone_since = None
-                elif is_selection_screen(self.current_image):
-                    self._selection_gone_since = None
-                    if self._scene_state != "selection":
-                        self._scene_state = "selection"
-                        self._switch_scene(self.scene_selection.get())
-                    if not getattr(self, "_captured_this_battle", False):
-                        self._captured_this_battle = True
-                        self._show_opponent_sprites(
-                            crop_sprites(self.current_image))
-                else:
-                    if self._selection_gone_since is None:
-                        self._selection_gone_since = now
-                    gone = now - self._selection_gone_since
-                    if self._scene_state == "selection" and gone > 3:
-                        self._scene_state = "battle"
-                        self._switch_scene(self.scene_battle.get())
-                    # 対戦中は絶対に撮り直さない。時間では解除しない
-                    # （2ターン目で解除されてしまうため）。解除は
-                    # 「次の対戦用にリセット」ボタンか、選出画面でない
-                    # 状態が10分続いたときだけ。
-                    if gone > 600:
-                        self._captured_this_battle = False
-                        if self._scene_state == "battle":
-                            self._scene_state = "idle"
+                        f"{'勝ち' if action == 'win' else '負け'}を記録したよ"
+                        f"（{counts.get('wins', 0)}勝{counts.get('losses', 0)}敗）。"
+                        "次の選出画面で撮り直せるよ")
         except Exception:
             pass
         self.after(700, self._watch_selection_screen)
