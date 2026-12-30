@@ -70,8 +70,12 @@ async function refresh() {
     const w = state.strip_width_percent || 7.8125;
     const opp = document.getElementById('opponent');
     opp.style.width = w + 'vw';
-    if (state.strip_side === 'left') { opp.style.left = '0'; opp.style.right = 'auto'; }
-    else { opp.style.right = '0'; opp.style.left = 'auto'; }
+    const ox = state.strip_offset_x || 0;
+    const oy = state.strip_offset_y || 0;
+    if (state.strip_side === 'left') { opp.style.left = ox + 'vw'; opp.style.right = 'auto'; }
+    else { opp.style.right = ox + 'vw'; opp.style.left = 'auto'; }
+    opp.style.top = oy + 'vh';
+    opp.style.height = (state.strip_height_percent || 100) + 'vh';
     document.getElementById('damage').style.width = (100 - w) + 'vw';
     document.getElementById('damage').style.left = state.strip_side === 'left' ? w + 'vw' : '0';
   } catch (e) { /* 次の更新で再試行 */ }
@@ -89,7 +93,9 @@ class OverlayServer:
         self.port = port
         self.state = {"opponent": [""] * 6, "opponent_images": [""] * 6, "active": 0,
                       "fainted": [], "damage_text": "",
-                      "strip_width_percent": 7.8125, "strip_side": "right"}
+                      "strip_width_percent": 7.8125, "strip_side": "right",
+                      "strip_offset_x": 0, "strip_offset_y": 0,
+                      "strip_height_percent": 100}
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 

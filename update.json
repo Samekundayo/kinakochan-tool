@@ -1,5 +1,5 @@
 {
-  "version": "0.17.1",
+  "version": "0.18.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "ブラウザソースURLと帯画像の場所をコピーできるボタンを追加しました"
+  "notes": "相手帯の横ずれ・縦ずれ・高さを調整できるようになりました"
 }

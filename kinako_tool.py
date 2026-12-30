@@ -256,13 +256,29 @@ class KinakoTool(tk.Tk):
         side_box.pack(side=tk.LEFT, padx=4)
         side_box.bind("<<ComboboxSelected>>",
                       lambda _e: self._apply_strip_settings())
-        ttk.Label(strip_frame,
-                  text="ブラウザソースは配信画面いっぱいの大きさで置いてね").pack(side=tk.LEFT, padx=8)
+        ttk.Label(strip_frame, text="横ずれ%").pack(side=tk.LEFT, padx=(8, 0))
+        self.strip_offset_x = tk.DoubleVar(value=0.0)
+        ttk.Spinbox(strip_frame, from_=-20.0, to=20.0, increment=0.1, width=6,
+                    textvariable=self.strip_offset_x,
+                    command=self._apply_strip_settings).pack(side=tk.LEFT, padx=4)
+        ttk.Label(strip_frame, text="縦ずれ%").pack(side=tk.LEFT)
+        self.strip_offset_y = tk.DoubleVar(value=0.0)
+        ttk.Spinbox(strip_frame, from_=-20.0, to=20.0, increment=0.1, width=6,
+                    textvariable=self.strip_offset_y,
+                    command=self._apply_strip_settings).pack(side=tk.LEFT, padx=4)
+        ttk.Label(strip_frame, text="高さ%").pack(side=tk.LEFT)
+        self.strip_height = tk.DoubleVar(value=100.0)
+        ttk.Spinbox(strip_frame, from_=30.0, to=100.0, increment=1.0, width=6,
+                    textvariable=self.strip_height,
+                    command=self._apply_strip_settings).pack(side=tk.LEFT, padx=4)
         saved_strip = self._load_settings()
         if saved_strip.get("strip_width_percent"):
             self.strip_width.set(float(saved_strip["strip_width_percent"]))
         if saved_strip.get("strip_side") == "left":
             self.strip_side.set("左")
+        self.strip_offset_x.set(float(saved_strip.get("strip_offset_x", 0)))
+        self.strip_offset_y.set(float(saved_strip.get("strip_offset_y", 0)))
+        self.strip_height.set(float(saved_strip.get("strip_height_percent", 100)))
         self._apply_strip_settings(save=False)
 
         obs_frame = ttk.Frame(left)
@@ -376,9 +392,21 @@ class KinakoTool(tk.Tk):
             width = 7.8
         width = max(4.0, min(20.0, width))
         side = "left" if self.strip_side.get() == "左" else "right"
-        self.overlay.update_state(strip_width_percent=width, strip_side=side)
+        def _num(var, default):
+            try:
+                return float(var.get())
+            except (tk.TclError, ValueError):
+                return default
+        ox = max(-20.0, min(20.0, _num(self.strip_offset_x, 0.0)))
+        oy = max(-20.0, min(20.0, _num(self.strip_offset_y, 0.0)))
+        height = max(30.0, min(100.0, _num(self.strip_height, 100.0)))
+        self.overlay.update_state(strip_width_percent=width, strip_side=side,
+                                  strip_offset_x=ox, strip_offset_y=oy,
+                                  strip_height_percent=height)
         if save:
-            self._save_settings(strip_width_percent=width, strip_side=side)
+            self._save_settings(strip_width_percent=width, strip_side=side,
+                                strip_offset_x=ox, strip_offset_y=oy,
+                                strip_height_percent=height)
 
 
     def _load_settings(self):
