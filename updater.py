@@ -24,7 +24,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / "config.json"
-CURRENT_VERSION = "0.17.0"
+CURRENT_VERSION = "0.17.1"
 # アップデートで置き換えてはいけないもの
 PROTECTED = {"data", "config.json", "upgrade-kit", "output"}
 

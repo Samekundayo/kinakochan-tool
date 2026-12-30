@@ -233,6 +233,10 @@ class KinakoTool(tk.Tk):
                    command=self.check_update).pack(side=tk.LEFT, padx=4)
         ttk.Button(controls, text="OBS出力を開始",
                    command=self.start_overlay).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="ブラウザソースURLをコピー",
+                   command=self.copy_overlay_url).pack(side=tk.LEFT, padx=4)
+        ttk.Button(controls, text="帯画像の場所をコピー",
+                   command=self.copy_strip_path).pack(side=tk.LEFT, padx=4)
         ttk.Label(controls, text="ハイライト").pack(side=tk.LEFT, padx=(8, 0))
         self.active_slot = tk.IntVar(value=0)
         ttk.Spinbox(controls, from_=0, to=6, width=4,
@@ -771,6 +775,21 @@ class KinakoTool(tk.Tk):
             self.status.set(f"パーティ「{party['name']}」を削除したよ。")
 
     # ---------- OBS出力 ----------
+    def _copy_text(self, text, label):
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        self.update()
+        if hasattr(self, "status"):
+            self.status.set(f"{label}をコピーしたよ: {text}")
+
+    def copy_overlay_url(self):
+        # OBSのブラウザソースにそのまま貼れるURL（http固定）
+        self._copy_text("http://localhost:8765/", "ブラウザソースURL")
+
+    def copy_strip_path(self):
+        self._copy_text(str(OUTPUT_DIR / "opponent_strip.png"),
+                        "帯画像の場所")
+
     def start_overlay(self):
         try:
             url = self.overlay.start()

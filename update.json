@@ -1,5 +1,5 @@
 {
-  "version": "0.17.0",
+  "version": "0.17.1",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "オーバーレイが配信画面サイズに自動で合い、相手帯の幅と左右位置を調整できるようになりました"
+  "notes": "ブラウザソースURLと帯画像の場所をコピーできるボタンを追加しました"
 }
