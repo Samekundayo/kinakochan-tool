@@ -238,6 +238,29 @@ class KinakoTool(tk.Tk):
         ttk.Spinbox(controls, from_=0, to=6, width=4,
                     textvariable=self.active_slot).pack(side=tk.LEFT, padx=4)
 
+        strip_frame = ttk.Frame(left)
+        strip_frame.pack(fill=tk.X, pady=2)
+        ttk.Label(strip_frame, text="相手帯の幅（画面の%）").pack(side=tk.LEFT)
+        self.strip_width = tk.DoubleVar(value=7.8)
+        ttk.Spinbox(strip_frame, from_=4.0, to=20.0, increment=0.1, width=6,
+                    textvariable=self.strip_width,
+                    command=self._apply_strip_settings).pack(side=tk.LEFT, padx=4)
+        ttk.Label(strip_frame, text="位置").pack(side=tk.LEFT)
+        self.strip_side = tk.StringVar(value="右")
+        side_box = ttk.Combobox(strip_frame, textvariable=self.strip_side,
+                                values=["右", "左"], state="readonly", width=4)
+        side_box.pack(side=tk.LEFT, padx=4)
+        side_box.bind("<<ComboboxSelected>>",
+                      lambda _e: self._apply_strip_settings())
+        ttk.Label(strip_frame,
+                  text="ブラウザソースは配信画面いっぱいの大きさで置いてね").pack(side=tk.LEFT, padx=8)
+        saved_strip = self._load_settings()
+        if saved_strip.get("strip_width_percent"):
+            self.strip_width.set(float(saved_strip["strip_width_percent"]))
+        if saved_strip.get("strip_side") == "left":
+            self.strip_side.set("左")
+        self._apply_strip_settings(save=False)
+
         obs_frame = ttk.Frame(left)
         obs_frame.pack(fill=tk.X, pady=2)
         ttk.Label(obs_frame, text="OBSポート").pack(side=tk.LEFT)
@@ -341,6 +364,18 @@ class KinakoTool(tk.Tk):
 
     def _settings_path(self):
         return DATA_DIR / "settings.json"
+
+    def _apply_strip_settings(self, save=True):
+        try:
+            width = float(self.strip_width.get())
+        except (tk.TclError, ValueError):
+            width = 7.8
+        width = max(4.0, min(20.0, width))
+        side = "left" if self.strip_side.get() == "左" else "right"
+        self.overlay.update_state(strip_width_percent=width, strip_side=side)
+        if save:
+            self._save_settings(strip_width_percent=width, strip_side=side)
+
 
     def _load_settings(self):
         import json
@@ -650,21 +685,22 @@ class KinakoTool(tk.Tk):
                                     i * cell_h + (cell_h - image.height) // 2), image)
             strip.save(OUTPUT_DIR / "opponent_party.png")
             # OBS画像ソース用の固定サイズ右端ストリップ
-            panel = Image.new("RGB", (150, 1080), (145, 16, 40))
+            strip_w = int(1920 * float(self.strip_width.get()) / 100)
+            panel = Image.new("RGB", (strip_w, 1080), (145, 16, 40))
             draw = ImageDraw.Draw(panel)
             badges = (crop_type_badges(self.current_image)
                       if self.current_image is not None else [[]] * 6)
             for i, image in enumerate(display):
                 # 固定の正方形切り抜きを、全員同じ大きさで置く
-                icon = image.copy().resize((150, 150), Image.LANCZOS)
+                icon = image.copy().resize((strip_w, strip_w), Image.LANCZOS)
                 panel.paste(icon, (0, i * 180 + 6), icon)
                 # タイプアイコンを同じ大きさで右下に並べる
                 for j, badge_image in enumerate(reversed(badges[i])):
                     badge = badge_image.convert("RGBA").resize(
                         (36, 36), Image.LANCZOS)
-                    panel.paste(badge, (150 - 40 - j * 40,
+                    panel.paste(badge, (strip_w - 40 - j * 40,
                                         i * 180 + 180 - 40), badge)
-                draw.line([(0, (i + 1) * 180), (150, (i + 1) * 180)],
+                draw.line([(0, (i + 1) * 180), (strip_w, (i + 1) * 180)],
                           fill=(255, 180, 190), width=2)
             panel.save(OUTPUT_DIR / "opponent_strip.png")
             if self.current_image is not None:

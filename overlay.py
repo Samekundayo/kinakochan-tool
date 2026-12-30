@@ -16,27 +16,27 @@ OVERLAY_HTML = """<!DOCTYPE html>
 <meta charset="utf-8">
 <title>きなこちゃんツール OBS出力</title>
 <style>
-  html, body { margin:0; padding:0; width:1920px; height:1080px;
+  html, body { margin:0; padding:0; width:100vw; height:100vh;
                background:transparent; overflow:hidden;
                font-family:"Yu Gothic UI","Meiryo",sans-serif; }
-  #opponent { position:absolute; top:0; right:0; width:150px; height:1080px;
+  #opponent { position:absolute; top:0; right:0; width:7.8125vw; height:100vh;
               background:linear-gradient(180deg,#a1122c,#7d0d24); color:#fff;
               box-sizing:border-box; padding:0; }
   #opponent h1 { display:none; }
-  .slot { height:180px; box-sizing:border-box; padding:10px 6px 4px;
+  .slot { height:16.6667vh; box-sizing:border-box; padding:1vh 0.3vw 0.4vh;
           border-bottom:2px solid rgba(255,255,255,0.35);
           display:flex; flex-direction:column; align-items:center;
           justify-content:center; }
-  .slot img { max-height:128px; max-width:132px; display:block;
+  .slot img { max-height:11.85vh; max-width:88%; display:block;
               filter:drop-shadow(0 4px 6px rgba(0,0,0,0.45)); }
-  .slot .name { text-align:center; font-size:19px; font-weight:bold;
+  .slot .name { text-align:center; font-size:1.76vh; font-weight:bold;
                 text-shadow:0 2px 3px rgba(0,0,0,0.6); margin-top:2px; }
   .slot.active { background:rgba(255,221,0,0.38);
                  box-shadow:inset 0 0 0 4px #ffdd00; }
   .slot.fainted { opacity:0.4; filter:grayscale(80%); }
-  #damage { position:absolute; left:0; bottom:0; width:1770px; height:120px;
+  #damage { position:absolute; left:0; bottom:0; width:92.1875vw; height:11.11vh;
             background:rgba(30,80,180,0.88); color:#fff;
-            box-sizing:border-box; padding:16px 24px; font-size:32px; }
+            box-sizing:border-box; padding:1.5vh 1.25vw; font-size:2.96vh; }
 </style>
 </head>
 <body>
@@ -67,6 +67,13 @@ async function refresh() {
       slots.appendChild(div);
     });
     document.getElementById('damage').textContent = state.damage_text || '';
+    const w = state.strip_width_percent || 7.8125;
+    const opp = document.getElementById('opponent');
+    opp.style.width = w + 'vw';
+    if (state.strip_side === 'left') { opp.style.left = '0'; opp.style.right = 'auto'; }
+    else { opp.style.right = '0'; opp.style.left = 'auto'; }
+    document.getElementById('damage').style.width = (100 - w) + 'vw';
+    document.getElementById('damage').style.left = state.strip_side === 'left' ? w + 'vw' : '0';
   } catch (e) { /* 次の更新で再試行 */ }
 }
 refresh();
@@ -81,7 +88,8 @@ class OverlayServer:
     def __init__(self, port: int = 8765):
         self.port = port
         self.state = {"opponent": [""] * 6, "opponent_images": [""] * 6, "active": 0,
-                      "fainted": [], "damage_text": ""}
+                      "fainted": [], "damage_text": "",
+                      "strip_width_percent": 7.8125, "strip_side": "right"}
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.16.0",
+  "version": "0.17.0",
   "url": "https://github.com/Samekundayo/kinakochan-tool/archive/refs/heads/main.zip",
-  "notes": "近未来感のあるダークテーマにデザインを更新しました"
+  "notes": "オーバーレイが配信画面サイズに自動で合い、相手帯の幅と左右位置を調整できるようになりました"
 }
